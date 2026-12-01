@@ -61,6 +61,13 @@ def capture(out,baseline_zip,previous=None):
     original=[dict(r,category=category(r["base_asset"])) for r in oldmanifest["ranking"]]
     csv_save(out/"original_50_classification.csv",original,list(original[0]))
     state=json.loads((previous/"state.json").read_text()) if previous else None
+    if previous:
+        if (previous/"historical_raw").is_dir():
+            shutil.copytree(previous/"historical_raw",out/"historical_raw")
+        if (previous/"raw").is_dir():
+            archive_path=out/"historical_raw"/str(state["snapshot_ms"])
+            archive_path.parent.mkdir(exist_ok=True)
+            shutil.copytree(previous/"raw",archive_path)
     prevroot=previous if previous else oldroot
     prevdatasets=state["datasets"] if state else oldmanifest["datasets"]
     oldds={(d["symbol"],d["interval"]):d for d in prevdatasets if d["exchange"]=="binance" or "exchange" not in d}
@@ -171,6 +178,12 @@ def capture(out,baseline_zip,previous=None):
                 info["flags"].append("unresolved_prior_quality_failure")
                 info["prior_quality_flags"]=prior["flags"]
             info["status"]="FAIL" if info["flags"] else "PASS"
+            new_valid=[r for r in rows if int(r["open_time"]) not in {int(x[0][0]) for x in before}]
+            delta_path=out/"delta"/(symbol+"_"+interval+".csv")
+            csv_save(delta_path,new_valid,list(rows[0]) if rows else __import__("live_data_02_market").FIELDS)
+            info["delta_file"]=str(delta_path.relative_to(out))
+            info["delta_sha256"]=sha(delta_path.read_bytes())
+            info["delta_valid_rows"]=len(new_valid)
             info.update(category=uindex.get(symbol,{}).get("category",category(symbol[:-4])),
                         pure_selected=symbol in selectedsymbols,capture_mode=mode)
             save((out/info["csv_file"]).with_suffix(".quality.json"),info)

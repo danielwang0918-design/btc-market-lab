@@ -18,6 +18,8 @@ concurrency:
   cancel-in-progress: false
 jobs:
   market:
+    env:
+      STATE_BRANCH: ${{ github.ref_name }}
     runs-on: ubuntu-latest
     timeout-minutes: 30
     steps:
@@ -37,8 +39,11 @@ jobs:
         run: |
           set -euo pipefail
           mkdir -p inputs restore
-          PREVIOUS_RUN=$(gh api "repos/$GITHUB_REPOSITORY/actions/runs?branch=research/live-data-03&status=success&per_page=100" \
+          PREVIOUS_RUN=$(gh api "repos/$GITHUB_REPOSITORY/actions/runs?branch=$STATE_BRANCH&status=success&per_page=100" \
             --jq '[.workflow_runs[] | select(.name == "LIVE-DATA-03 market supply and MARKET-01")][0].id // empty')
+          if [ -z "$PREVIOUS_RUN" ] && [ -n "${SEED_RUN_ID:-}" ]; then
+            PREVIOUS_RUN="$SEED_RUN_ID"
+          fi
           if [ -n "$PREVIOUS_RUN" ]; then
             gh api "repos/$GITHUB_REPOSITORY/actions/runs/$PREVIOUS_RUN/artifacts" > inputs/artifacts.json
             python - <<'PY'
