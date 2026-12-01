@@ -1,0 +1,73 @@
+name: FORESIGHT-04 frozen historical acquisition
+on:
+  push:
+    branches: [research/market-force-05-data]
+    paths: ['.github/workflows/foresight-04-acquire.yml']
+permissions:
+  contents: read
+jobs:
+  acquire:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - name: Fetch only frozen public archives
+        shell: bash
+        run: |
+          mkdir -p evidence/raw
+          python3 - <<'PY'
+          import datetime as dt, hashlib, io, zipfile, urllib.request, concurrent.futures, json, time
+          from pathlib import Path
+          root=Path('evidence')
+          base='https://data.binance.vision/data/'
+          plan=[]
+          for i in range(111):
+              d=(dt.date(2026,7,1)+dt.timedelta(days=i)).isoformat()
+              for k,p,n in [('spot_klines','spot/daily/klines/BTCUSDT/1h',f'BTCUSDT-1h-{d}.zip'),('klines','futures/um/daily/klines/BTCUSDT/1h',f'BTCUSDT-1h-{d}.zip'),('markPriceKlines','futures/um/daily/markPriceKlines/BTCUSDT/1h',f'BTCUSDT-1h-{d}.zip'),('metrics','futures/um/daily/metrics/BTCUSDT',f'BTCUSDT-metrics-{d}.zip')]:
+                  plan.append((k,d,base+p+'/'+n))
+          for d in ['2026-07','2026-08','2026-09','2026-11']:
+              plan.append(('fundingRate',d,base+'futures/um/monthly/fundingRate/BTCUSDT/BTCUSDT-fundingRate-'+d+'.zip'))
+          assert len(plan)==448 and len(set(plan))==448
+          (root/'plan.json').write_text(json.dumps(plan,indent=2))
+          def get(url):
+              for i in range(3):
+                  try:
+                      with urllib.request.urlopen(url,timeout=20) as r:
+                          return r.read()
+                  except Exception:
+                      if i==2: raise
+                      time.sleep(1+i)
+          def fetch(item):
+              k,d,u=item
+              out=dict(kind=k,stamp=d,url=u,status='FAILED')
+              try:
+                  c=get(u+'.CHECKSUM')
+                  parts=c.decode('ascii').split()
+                  assert len(parts)>=2 and parts[1].lstrip('*')==u.rsplit('/',1)[1]
+                  b=get(u)
+                  h=hashlib.sha256(b).hexdigest()
+                  assert h==parts[0].lower()
+                  with zipfile.ZipFile(io.BytesIO(b)) as z:
+                      assert z.testzip() is None and len(z.namelist())==1 and z.namelist()[0].endswith('.csv')
+                  p=root/'raw'/k/u.rsplit('/',1)[1]
+                  p.parent.mkdir(parents=True,exist_ok=True)
+                  p.write_bytes(b)
+                  p.with_name(p.name+'.CHECKSUM').write_bytes(c)
+                  out.update(status='VERIFIED',sha256=h,bytes=len(b))
+              except Exception as e:
+                  out['error']=repr(e)
+              return out
+          with concurrent.futures.ThreadPoolExecutor(max_workers=8) as pool:
+              results=list(pool.map(fetch,plan))
+          (root/'acquisition_log.json').write_text(json.dumps(results,indent=2))
+          n=sum(r['status']=='VERIFIED' for r in results)
+          print('VERIFIED',n,'OF',len(plan))
+          if n!=len(plan): raise SystemExit(1)
+          PY
+      - name: Preserve public archives and audit log
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: FORESIGHT-04-acquisition-${{ github.run_id }}
+          path: evidence/
+          if-no-files-found: error
+          retention-days: 90
