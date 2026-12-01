@@ -1,0 +1,120 @@
+name: LIVE-DATA-03 market supply and MARKET-01
+on:
+  push:
+    branches: ["research/live-data-03"]
+    paths:
+      - "live_data_03.py"
+      - "market_01.py"
+      - "LIVE_DATA_03_CLASSIFICATION.json"
+      - ".github/workflows/live-data-03.yml"
+  workflow_dispatch:
+# Deployment proposal only: after approval add schedule: [{cron: "10 * * * *"}]
+# Scheduled Actions run from main; this branch does not enable a production cron.
+permissions:
+  contents: read
+  actions: read
+concurrency:
+  group: live-data-03-market-supply
+  cancel-in-progress: false
+jobs:
+  market:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - name: Install fixed research indicator library
+        run: python -m pip install --only-binary=:all: numpy==2.2.6 TA-Lib==0.6.8
+      - name: Restore accepted state and immutable original evidence
+        env:
+          GH_TOKEN: ${{ github.token }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p inputs restore
+          PREVIOUS_RUN=$(gh api "repos/$GITHUB_REPOSITORY/actions/runs?branch=research/live-data-03&status=success&per_page=100" \
+            --jq '[.workflow_runs[] | select(.name == "LIVE-DATA-03 market supply and MARKET-01")][0].id // empty')
+          if [ -n "$PREVIOUS_RUN" ]; then
+            gh api "repos/$GITHUB_REPOSITORY/actions/runs/$PREVIOUS_RUN/artifacts" > inputs/artifacts.json
+            python - <<'PY'
+          import json,os
+          from pathlib import Path
+          a=[x for x in json.loads(Path("inputs/artifacts.json").read_text())["artifacts"] if x["name"].startswith("LIVE-DATA-03-") and not x["expired"]]
+          assert len(a)==1,"Accepted state artifact missing or ambiguous; do not silently reset history"
+          Path("inputs/previous_artifact_id").write_text(str(a[0]["id"]))
+          Path("inputs/previous_artifact_digest").write_text(a[0]["digest"].split(":")[-1])
+          PY
+            gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/$(cat inputs/previous_artifact_id)/zip" > inputs/previous.zip
+            python - <<'PY'
+          import hashlib,json,zipfile
+          from pathlib import Path
+          raw=Path("inputs/previous.zip").read_bytes()
+          assert hashlib.sha256(raw).hexdigest()==Path("inputs/previous_artifact_digest").read_text()
+          with zipfile.ZipFile("inputs/previous.zip") as z:
+              assert all(not Path(n).is_absolute() and ".." not in Path(n).parts for n in z.namelist())
+              z.extractall("restore")
+          for line in Path("restore/SHA256SUMS").read_text().splitlines():
+              digest,name=line.split("  ",1)
+              assert hashlib.sha256((Path("restore")/name).read_bytes()).hexdigest()==digest
+          p=json.loads(Path("restore/LATEST.json").read_text())
+          latest=Path("restore")/p["path"]
+          assert hashlib.sha256((latest/"state.json").read_bytes()).hexdigest()==p["state_sha256"]
+          Path("inputs/previous_path").write_text(str(latest))
+          Path("inputs/baseline.zip").write_bytes((latest/"LIVE-DATA-02-original.zip").read_bytes())
+          PY
+            echo "PREVIOUS_PATH=$(cat inputs/previous_path)" >> "$GITHUB_ENV"
+          else
+            gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/15481331574/zip" > inputs/baseline.zip
+          fi
+      - name: Capture current ranked pool with incremental candles
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p live-data-03
+          if [ -n "${PREVIOUS_PATH:-}" ]; then
+            python -u live_data_03.py --baseline inputs/baseline.zip --previous "$PREVIOUS_PATH" --out live-data-03/current
+          else
+            python -u live_data_03.py --baseline inputs/baseline.zip --out live-data-03/current
+          fi
+      - name: Produce MARKET-01 CSV JSON and Traditional Chinese report
+        run: python -u market_01.py --data live-data-03/current
+      - name: Verify a second real incremental resume and preserve rank history
+        run: python -u live_data_03.py --baseline inputs/baseline.zip --previous live-data-03/current --out live-data-03/resume_check
+      - name: Analyze latest closed snapshot and finalize handoff
+        run: |
+          python -u market_01.py --data live-data-03/resume_check
+          python - <<'PY'
+          import json,os
+          from pathlib import Path
+          from live_data_03 import save,sha,write_inventory
+          root=Path("live-data-03")
+          previous=json.loads((root/"current/state.json").read_text())
+          latest=json.loads((root/"resume_check/state.json").read_text())
+          assert latest["overlap_error_count"]==0
+          assert latest["bootstrap_rows"]==0,"Resume unexpectedly re-downloaded full histories"
+          assert latest["pure_pass_files"]==150
+          assert latest["ranking_history_count"]>previous["ranking_history_count"]
+          save(root/"resume_acceptance.json",{"status":"PASS","incremental_API_windows_verified":True,
+              "bootstrap_rows_on_resume":latest["bootstrap_rows"],"new_rows_on_resume":latest["increment_new_rows"],
+              "history_snapshots":latest["ranking_history_count"],"overlap_errors":latest["overlap_error_count"],
+              "previous_state_sha256":sha((root/"current/state.json").read_bytes()),
+              "latest_state_sha256":sha((root/"resume_check/state.json").read_bytes())})
+          save(root/"LATEST.json",{"path":"resume_check","state_sha256":sha((root/"resume_check/state.json").read_bytes()),
+                                  "snapshot_utc":latest["snapshot_utc"],"run_id":os.environ["GITHUB_RUN_ID"]})
+          write_inventory(root)
+          print("LIVE_DATA_03_HANDOFF",json.dumps({"run_id":os.environ["GITHUB_RUN_ID"],"snapshot_utc":latest["snapshot_utc"],
+              "pure_pass_files":latest["pure_pass_files"],"sha256sums_sha256":sha((root/"SHA256SUMS").read_bytes()),
+              "state_sha256":sha((root/"resume_check/state.json").read_bytes())}))
+          PY
+      - name: Preserve all evidence and research outputs
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: LIVE-DATA-03-${{ github.run_id }}
+          path: live-data-03/
+          if-no-files-found: error
+          retention-days: 90
