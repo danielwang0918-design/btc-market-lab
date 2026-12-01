@@ -64,10 +64,16 @@ def capture(out,baseline_zip,previous=None):
     if previous:
         if (previous/"historical_raw").is_dir():
             shutil.copytree(previous/"historical_raw",out/"historical_raw")
-        if (previous/"raw").is_dir():
-            archive_path=out/"historical_raw"/str(state["snapshot_ms"])
-            archive_path.parent.mkdir(exist_ok=True)
-            shutil.copytree(previous/"raw",archive_path)
+        sources=[previous]
+        peer=previous.parent/"current"
+        if previous.name=="resume_check" and peer!=previous and (peer/"state.json").is_file():
+            sources.append(peer)
+        for source in sources:
+            source_state=json.loads((source/"state.json").read_text())
+            archive_path=out/"historical_raw"/str(source_state["snapshot_ms"])
+            if (source/"raw").is_dir() and not archive_path.exists():
+                archive_path.parent.mkdir(exist_ok=True)
+                shutil.copytree(source/"raw",archive_path)
     prevroot=previous if previous else oldroot
     prevdatasets=state["datasets"] if state else oldmanifest["datasets"]
     oldds={(d["symbol"],d["interval"]):d for d in prevdatasets if d["exchange"]=="binance" or "exchange" not in d}
