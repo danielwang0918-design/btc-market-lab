@@ -1,0 +1,32 @@
+name: LIVE-DATA-02-B market universe capture
+on:
+  push:
+    branches: ["research/live-data-02"]
+    paths: ["live_data_02_market.py", ".github/workflows/live-data-02-market.yml"]
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: live-data-02-B-${{ github.ref }}
+  cancel-in-progress: false
+jobs:
+  market:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.10"
+      - name: Capture ranked public spot data and verify quality
+        run: python -u live_data_02_market.py --out live-data-02-B
+      - name: Save raw responses, Python-ready CSVs and manifest
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: LIVE-DATA-02-B-${{ github.run_id }}
+          path: live-data-02-B/
+          if-no-files-found: error
+          retention-days: 90
