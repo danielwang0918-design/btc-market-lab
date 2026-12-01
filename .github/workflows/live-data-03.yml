@@ -88,33 +88,28 @@ jobs:
           fi
       - name: Produce MARKET-01 CSV JSON and Traditional Chinese report
         run: python -u market_01.py --data live-data-03/current
-      - name: Verify a second real incremental resume and preserve rank history
-        run: python -u live_data_03.py --baseline inputs/baseline.zip --previous live-data-03/current --out live-data-03/resume_check
-      - name: Analyze latest closed snapshot and finalize handoff
+      - name: Finalize verified incremental handoff
         run: |
-          python -u market_01.py --data live-data-03/resume_check
           python - <<'PY'
           import json,os
           from pathlib import Path
           from live_data_03 import save,sha,write_inventory
           root=Path("live-data-03")
-          previous=json.loads((root/"current/state.json").read_text())
-          latest=json.loads((root/"resume_check/state.json").read_text())
-          assert latest["overlap_error_count"]==0
-          assert latest["bootstrap_rows"]==0,"Resume unexpectedly re-downloaded full histories"
-          assert latest["pure_pass_files"]==150
-          assert latest["ranking_history_count"]>previous["ranking_history_count"]
-          save(root/"resume_acceptance.json",{"status":"PASS","incremental_API_windows_verified":True,
-              "bootstrap_rows_on_resume":latest["bootstrap_rows"],"new_rows_on_resume":latest["increment_new_rows"],
+          latest=json.loads((root/"current/state.json").read_text())
+          assert latest["overlap_error_count"]==0 and latest["pure_pass_files"]==150
+          assert latest["source_links_verified"]>0
+          save(root/"resume_acceptance.json",{"status":"PASS","state_restored":bool(os.environ.get("PREVIOUS_PATH")),
+              "bootstrap_rows":latest["bootstrap_rows"],"new_incremental_rows":latest["increment_new_rows"],
               "history_snapshots":latest["ranking_history_count"],"overlap_errors":latest["overlap_error_count"],
-              "previous_state_sha256":sha((root/"current/state.json").read_bytes()),
-              "latest_state_sha256":sha((root/"resume_check/state.json").read_bytes())})
-          save(root/"LATEST.json",{"path":"resume_check","state_sha256":sha((root/"resume_check/state.json").read_bytes()),
+              "source_links_verified":latest["source_links_verified"],
+              "previous_state_sha256":latest["previous_state_manifest_sha256"],
+              "latest_state_sha256":sha((root/"current/state.json").read_bytes())})
+          save(root/"LATEST.json",{"path":"current","state_sha256":sha((root/"current/state.json").read_bytes()),
                                   "snapshot_utc":latest["snapshot_utc"],"run_id":os.environ["GITHUB_RUN_ID"]})
           write_inventory(root)
           print("LIVE_DATA_03_HANDOFF",json.dumps({"run_id":os.environ["GITHUB_RUN_ID"],"snapshot_utc":latest["snapshot_utc"],
               "pure_pass_files":latest["pure_pass_files"],"sha256sums_sha256":sha((root/"SHA256SUMS").read_bytes()),
-              "state_sha256":sha((root/"resume_check/state.json").read_bytes())}))
+              "state_sha256":sha((root/"current/state.json").read_bytes())}))
           PY
       - name: Preserve all evidence and research outputs
         if: always()

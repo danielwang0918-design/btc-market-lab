@@ -1,5 +1,5 @@
 {
-  "version": "LIVE-DATA-03-classification-v1",
+  "version": "LIVE-DATA-03-classification-v2",
   "as_of_review_utc": "2026-12-01",
   "native_definition": "原生加密資產包括鏈原生幣及加密協定的應用／治理代幣；此分類不表示全為 L1 原生幣。",
   "pure_pool_categories": [
@@ -120,10 +120,20 @@
     "SOXXB",
     "EWJB",
     "ANTB",
-    "TCEHYB",
     "MINIMAXB",
-    "ZAIB",
-    "EWTB"
+    "EWTB",
+    "EWZB",
+    "EWZSB",
+    "IWMB",
+    "MELIB",
+    "NUB",
+    "ARTYB",
+    "FRHCB",
+    "IBITB",
+    "IGVB",
+    "TTWOB",
+    "TENCENTB",
+    "ZHIPUB"
   ],
   "commodities": [
     "PAXG",
@@ -177,7 +187,9 @@
     "MEW",
     "BRETT",
     "ACT",
-    "TURBO"
+    "TURBO",
+    "MARSCOIN",
+    "B"
   ],
   "meme_note": "人工版本化的研究分類；PUMP 為平台代幣歸 native_crypto，迷因標籤不構成品質或交易資格評價。",
   "unknown_bstock_rule": "Unlisted bases ending B are quarantined for review unless explicitly known crypto (BNB).",
@@ -188,7 +200,15 @@
     "https://wbtc.network/",
     "https://www.paxos.com/paxgold",
     "https://gold.tether.to/",
-    "https://www.binance.com/en/support/announcement/detail/ec32e6657ae341b3b57f1b154c330c6d"
+    "https://www.binance.com/en/support/announcement/detail/ec32e6657ae341b3b57f1b154c330c6d",
+    "https://www.binance.com/en-AE/markets/coinInfo-Meme",
+    "https://www.binance.com/en/support/announcement/detail/c2eaa763831745b2b1701dab45e20225",
+    "https://docs.yieldbasis.com/user/governance/yb-token/",
+    "https://www.binance.com/en/research/projects/bouncebit",
+    "https://www.adgm.com/globalassets/market-disclosure/content/disclosure/disclosure-on-outstanding-certificates-as-of-20-nov-2026_11_23_2026_06-31-24.pdf",
+    "https://www.binance.com/en/support/announcement/detail/94eb40096c2d44179a3e48fd4e5bf3d4",
+    "https://www.binance.com/en/support/announcement/detail/f0af5f4dd2864cd288b8b74ce01952f5",
+    "https://www.binance.com/en/square/post/393685669387895"
   ],
   "crypto_b_exceptions": [
     "BNB",
@@ -196,6 +216,9 @@
     "ARB",
     "CKB",
     "DGB",
-    "TRB"
-  ]
+    "TRB",
+    "BB",
+    "YB"
+  ],
+  "changes": "Resolve BB/YB as protocol tokens, MARSCOIN as meme; extend stock-wrapper registry through 2026-12-01 official listings. Previous classification snapshots remain unchanged."
 }
