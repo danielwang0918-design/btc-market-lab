@@ -34,3 +34,5 @@
 主行情與 OKX 資料不可直接拼接。MARKET-01 為描述統計，未驗證交易優勢。
 
 候選檔固定程式 SHA：`c7fca72d1e21e5cfe94cd2a2591f81d81ea180a8`；首次恢復 seed Run：`46638380471`。此 Run 必須實際成功並核驗 artifact 後才能部署；失敗不可繼續。
+
+候選排程的 state.commit 記錄固定 checkout 程式 SHA；LATEST.json 另列 workflow_commit，區分 main 排程檔版本與實際研究程式版本。

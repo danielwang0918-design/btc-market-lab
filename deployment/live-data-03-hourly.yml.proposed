@@ -14,6 +14,7 @@ jobs:
     env:
       STATE_BRANCH: ${{ github.ref_name }}
       SEED_RUN_ID: "46638380471"
+      MARKET_CODE_SHA: "c7fca72d1e21e5cfe94cd2a2591f81d81ea180a8"
     runs-on: ubuntu-latest
     timeout-minutes: 30
     steps:
@@ -77,9 +78,9 @@ jobs:
           set -euo pipefail
           mkdir -p live-data-03
           if [ -n "${PREVIOUS_PATH:-}" ]; then
-            python -u live_data_03.py --baseline inputs/baseline.zip --previous "$PREVIOUS_PATH" --out live-data-03/current
+            GITHUB_SHA="$MARKET_CODE_SHA" python -u live_data_03.py --baseline inputs/baseline.zip --previous "$PREVIOUS_PATH" --out live-data-03/current
           else
-            python -u live_data_03.py --baseline inputs/baseline.zip --out live-data-03/current
+            GITHUB_SHA="$MARKET_CODE_SHA" python -u live_data_03.py --baseline inputs/baseline.zip --out live-data-03/current
           fi
       - name: Produce MARKET-01 CSV JSON and Traditional Chinese report
         run: python -u market_01.py --data live-data-03/current
@@ -100,7 +101,8 @@ jobs:
               "previous_state_sha256":latest["previous_state_manifest_sha256"],
               "latest_state_sha256":sha((root/"current/state.json").read_bytes())})
           save(root/"LATEST.json",{"path":"current","state_sha256":sha((root/"current/state.json").read_bytes()),
-                                  "snapshot_utc":latest["snapshot_utc"],"run_id":os.environ["GITHUB_RUN_ID"]})
+                                  "snapshot_utc":latest["snapshot_utc"],"run_id":os.environ["GITHUB_RUN_ID"],
+                                  "workflow_commit":os.environ["GITHUB_SHA"],"code_commit":os.environ["MARKET_CODE_SHA"]})
           write_inventory(root)
           print("LIVE_DATA_03_HANDOFF",json.dumps({"run_id":os.environ["GITHUB_RUN_ID"],"snapshot_utc":latest["snapshot_utc"],
               "pure_pass_files":latest["pure_pass_files"],"sha256sums_sha256":sha((root/"SHA256SUMS").read_bytes()),
