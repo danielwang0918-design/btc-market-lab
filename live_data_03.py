@@ -177,6 +177,14 @@ def capture(out,baseline_zip,previous=None):
             info,rows=analyse(client,[packed[k] for k in sorted(packed)],"binance",symbol,interval,cutoff,
                               "binance",expected_start=expected_start,earliest=earliest,
                               provenance="observed_incremental" if before else "retrospective_bootstrap")
+            if old_rows:
+                provenance_by_open={int(r["open_time"]):r["provenance"] for r in old_rows}
+                for row in rows:
+                    if row["open_time"] in provenance_by_open:row["provenance"]=provenance_by_open[row["open_time"]]
+                csv_save(out/info["csv_file"],rows,__import__("live_data_02_market").FIELDS)
+                info["csv_sha256"]=sha((out/info["csv_file"]).read_bytes())
+                info["csv_bytes"]=(out/info["csv_file"]).stat().st_size
+                info["prior_row_provenance_preserved"]=True
             if err:info["flags"].append("fetch_error");info["fetch_error"]=err
             if new_duplicates:info["flags"].append("duplicate_API_rows");info["duplicate_api_open_times"]=new_duplicates
             if any(e["symbol"]==symbol and e["interval"]==interval for e in overlap_errors):info["flags"].append("overlap_changed")
@@ -246,6 +254,12 @@ def capture(out,baseline_zip,previous=None):
                 save((out/info["csv_file"]).with_suffix(".quality.json"),info)
                 backup.append(info)
     assert oldinventory==file_inventory(oldroot),"Original 50 evidence modified"
+    body_hashes={sha(p.read_bytes()) for p in out.rglob("*.body")}
+    source_links=0
+    for d in datasets+backup:
+        for row in readcsv(out/d["csv_file"]):
+            assert row["source_response_sha256"] in body_hashes,"Row references missing raw source evidence"
+            source_links+=1
     save(out/"increment_audit.json",increment)
     save(out/"overlap_errors.json",overlap_errors)
     csv_save(out/"quality_coverage.csv",datasets,["symbol","interval","category","pure_selected","status","candles",
@@ -263,7 +277,7 @@ def capture(out,baseline_zip,previous=None):
               "ranking_history_count":len(list(history.glob("*.json"))),"rank_transitions":transitions,
               "request_count":len(client.calls),"http_status_counts":dict(Counter(str(m["http_status"]) for m in client.calls)),
               "http_errors":[m for m in client.calls if m["http_status"]!=200 or m["error"]],
-              "overlap_error_count":len(overlap_errors),"previous_snapshot_utc":state["snapshot_utc"] if state else oldmanifest["snapshot_utc"],
+              "source_links_verified":source_links,"overlap_error_count":len(overlap_errors),"previous_snapshot_utc":state["snapshot_utc"] if state else oldmanifest["snapshot_utc"],
               "increment_new_rows":sum(r["new_rows"] for r in increment if r["mode"]=="incremental"),
               "bootstrap_rows":sum(r["new_rows"] for r in increment if r["mode"]=="historical_bootstrap"),
               "pure_pass_files":sum(d["status"]=="PASS" and d["pure_selected"] for d in datasets),
