@@ -130,8 +130,19 @@ class DailyArchiveTests(unittest.TestCase):
 
     def test_daily_future_rejected_before_fetch(self):
         self.seed_it()
-        with self.assertRaisesRegex(ValueError,'Future UTC'):
-            archive.daily(self.dir,self.lock,START,fetcher=lambda *x,**k:())
+        # Keep START in the future regardless of the runner's real calendar date.
+        fixed_now = datetime(2026, 11, 16, 23, 59, 59, tzinfo=timezone.utc)
+
+        class FixedDateTime(datetime):
+            @classmethod
+            def now(cls, tz=None):
+                return fixed_now.astimezone(tz) if tz else fixed_now.replace(tzinfo=None)
+
+        fetcher = mock.Mock(side_effect=AssertionError('Future data must not be fetched'))
+        with mock.patch.object(archive, 'datetime', FixedDateTime):
+            with self.assertRaisesRegex(ValueError, 'Future UTC'):
+                archive.daily(self.dir, self.lock, START, fetcher=fetcher)
+        fetcher.assert_not_called()
 
     def test_daily_rejects_nonutc_midnight(self):
         self.seed_it()
