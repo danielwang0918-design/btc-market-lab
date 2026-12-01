@@ -136,10 +136,20 @@ def reconstruct(archive_dir: Path, out_dir: Path, lock: dict[str,Any]) -> dict[s
     contents=_seed_map(archive_dir/SEED_NAME,lock)
     latest=genesis
     dates=[]
+    expected_latest=gate.read_json(archive_dir/LAST_NAME)
     days_path=archive_dir/DAY_DIR
-    if not days_path.is_dir():
-        raise ValueError('Missing archived days directory')
-    entries=sorted(days_path.iterdir())
+    if days_path.is_symlink():
+        raise ValueError('Archived days directory must not be a symlink')
+    if not days_path.exists():
+        # Git omits empty directories. Only the verified Genesis-only archive
+        # can have no days; a registered checkpoint must never be discarded.
+        if expected_latest!=genesis:
+            raise ValueError('Missing archived days directory for registered checkpoints')
+        entries=[]
+    elif not days_path.is_dir():
+        raise ValueError('Archived days path is not a directory')
+    else:
+        entries=sorted(days_path.iterdir())
     for day_path in entries:
         day=_safe_day(day_path.name)
         if not day_path.is_dir() or day in dates:
@@ -167,7 +177,6 @@ def reconstruct(archive_dir: Path, out_dir: Path, lock: dict[str,Any]) -> dict[s
             if info['full_bytes']!=len(contents[name]) or info['full_sha256']!=sha_bytes(contents[name]):
                 raise ValueError(f'{day}: forward K-line delta differs from hash-chained checkpoint: {name}')
         latest=checkpoint; dates.append(day)
-    expected_latest=gate.read_json(archive_dir/LAST_NAME)
     if expected_latest!=latest or expected_latest['record_sha256']!=latest['record_sha256']:
         raise ValueError('Archive latest pointer disagrees with chronological checkpoints')
     out_dir.mkdir(parents=True,exist_ok=True)
@@ -226,6 +235,7 @@ def daily(archive_dir: Path, lock: dict[str,Any], asof_ms: int, *, fetcher=None,
         save(staged/'checkpoint.json',checkpoint)
         # Original archive remains untouched until all 24 deltas + record validated.
         destination=archive_dir/DAY_DIR/day
+        destination.parent.mkdir(exist_ok=True)
         staged.rename(destination)
         save(archive_dir/LAST_NAME,checkpoint)
     return {'status':'daily_data_archived_not_scored','asof_utc':gate.utc(asof_ms),

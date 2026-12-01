@@ -1,0 +1,43 @@
+name: LIVE-DATA-02-A frozen audit and backfill
+on:
+  push:
+    branches: ["research/live-data-02"]
+    paths:
+      - "prospective_daily_archive.py"
+      - "test_prospective_daily_archive.py"
+      - "live_data_02_backfill.py"
+      - ".github/workflows/live-data-02-backfill.yml"
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: live-data-02-A-${{ github.ref }}
+  cancel-in-progress: false
+jobs:
+  backfill:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/checkout@v4
+        with:
+          ref: 0f424ae4011d433675ac4a0d8a871f938d15e12b
+          path: original-archive
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.10"
+      - name: Verify archive initialization and integrity guards
+        run: python -m unittest -v test_prospective_daily_archive
+      - name: Verify frozen sources and fetch labeled retrospective gaps
+        run: python -u live_data_02_backfill.py --archive original-archive/forward_archive --out live-data-02-A
+      - name: Save source audit, raw responses and backfill CSVs
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: LIVE-DATA-02-A-${{ github.run_id }}
+          path: live-data-02-A/
+          if-no-files-found: error
+          retention-days: 90
