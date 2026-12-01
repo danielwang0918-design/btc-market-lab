@@ -1,0 +1,27 @@
+name: MARKET-FORCE-05 public archive batch
+on:
+  push:
+    branches: [research/market-force-05-data]
+    paths:
+      - 'research/market_force_05/batch.py'
+      - '.github/workflows/market-force-05-batch.yml'
+permissions:
+  contents: read
+jobs:
+  acquire:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+      - name: Acquire 202 frozen pilot archives
+        run: python3 research/market_force_05/batch.py
+      - name: Preserve verified bytes and failure log
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: MARKET-FORCE-05-batch-${{ github.run_id }}
+          path: research/market_force_05/batch_evidence/
+          if-no-files-found: error
+          retention-days: 90
