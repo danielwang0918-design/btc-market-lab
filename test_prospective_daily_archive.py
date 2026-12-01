@@ -4,6 +4,7 @@ from __future__ import annotations
 import csv
 import io
 import json
+import shutil
 import tempfile
 import types
 import unittest
@@ -76,6 +77,66 @@ class DailyArchiveTests(unittest.TestCase):
         self.assertEqual(archive.reconstruct(self.dir,self.root/'restored',self.lock)['archived_days'],0)
         for name,raw in self.frozen.items():
             self.assertEqual((self.root/'restored'/name).read_bytes(),raw)
+
+
+    def test_genesis_only_checkout_without_days_reconstructs_read_only(self):
+        self.seed_it()
+        (self.dir/archive.DAY_DIR).rmdir()
+        before={p.name:p.read_bytes() for p in self.dir.iterdir()}
+        result=archive.reconstruct(self.dir,self.root/'restored',self.lock)
+        self.assertEqual(result['archived_days'],0)
+        self.assertFalse((self.dir/archive.DAY_DIR).exists())
+        self.assertEqual(before,{p.name:p.read_bytes() for p in self.dir.iterdir()})
+        for name,raw in self.frozen.items():
+            self.assertEqual((self.root/'restored'/name).read_bytes(),raw)
+
+    def test_first_capture_creates_missing_days_after_validation(self):
+        self.seed_it()
+        (self.dir/archive.DAY_DIR).rmdir()
+        original={name:(self.dir/name).read_bytes() for name in
+                  (archive.SEED_NAME,archive.GENESIS_NAME,'archive_contract.json')}
+        future=type('FutureDateTime',(datetime,),{'now':classmethod(
+            lambda cls,tz:datetime(2026,11,19,0,0,tzinfo=timezone.utc))})
+        def fetch(symbol,interval,start,end,**kwargs):
+            return [candle(symbol,interval,t) for t in range(start,end,gate.MS_PER[interval])]
+        with mock.patch.object(archive,'datetime',future),mock.patch.dict(
+                'sys.modules',{'historical_backtest':types.SimpleNamespace(COLUMNS=FIELDS)}):
+            with self.assertRaisesRegex(ValueError,'missing/duplicated'):
+                archive.daily(self.dir,self.lock,START+gate.MS_PER['1d'],fetcher=lambda *a,**k:[])
+            self.assertFalse((self.dir/archive.DAY_DIR).exists())
+            done=archive.daily(self.dir,self.lock,START+gate.MS_PER['1d'],fetcher=fetch)
+        self.assertEqual(done['new_closed_bars'],31)
+        restored=archive.reconstruct(self.dir,self.root/'restored',self.lock)
+        self.assertEqual(restored['archived_days'],1)
+        self.assertEqual(restored['last_record']['previous_record_sha256'],self.genesis['record_sha256'])
+        self.assertEqual(original,{name:(self.dir/name).read_bytes() for name in original})
+
+    def test_missing_registered_days_is_rejected(self):
+        self.seed_it()
+        future=type('FutureDateTime',(datetime,),{'now':classmethod(
+            lambda cls,tz:datetime(2026,11,19,0,0,tzinfo=timezone.utc))})
+        def fetch(symbol,interval,start,end,**kwargs):
+            return [candle(symbol,interval,t) for t in range(start,end,gate.MS_PER[interval])]
+        with mock.patch.object(archive,'datetime',future),mock.patch.dict(
+                'sys.modules',{'historical_backtest':types.SimpleNamespace(COLUMNS=FIELDS)}):
+            archive.daily(self.dir,self.lock,START+gate.MS_PER['1d'],fetcher=fetch)
+        shutil.rmtree(self.dir/archive.DAY_DIR)
+        with self.assertRaisesRegex(ValueError,'Missing archived days directory for registered checkpoints'):
+            archive.reconstruct(self.dir,self.root/'restored',self.lock)
+        self.assertFalse((self.root/'restored').exists())
+
+    def test_non_directory_or_symlink_days_is_rejected(self):
+        self.seed_it()
+        days=self.dir/archive.DAY_DIR
+        days.rmdir()
+        days.write_text('not an archive directory')
+        with self.assertRaisesRegex(ValueError,'not a directory'):
+            archive.reconstruct(self.dir,self.root/'restored',self.lock)
+        days.unlink()
+        target=self.root/'untracked-days';target.mkdir()
+        days.symlink_to(target,target_is_directory=True)
+        with self.assertRaisesRegex(ValueError,'must not be a symlink'):
+            archive.reconstruct(self.dir,self.root/'restored',self.lock)
 
     def test_bootstrap_refuses_any_existing_archive(self):
         self.seed_it()
