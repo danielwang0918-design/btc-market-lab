@@ -13,18 +13,25 @@ OKX="https://www.okx.com"
 FIELDS=["exchange","market","symbol","interval","open_time","open_time_utc","close_time",
         "close_time_utc","open","high","low","close","volume","quote_volume","trade_count",
         "is_closed","source_url","source_response_sha256","captured_at_utc","provenance"]
-STABLE=set("USDT USDC FDUSD TUSD BUSD DAI USDP PAX USDD USDE USD1 USDG USDF XUSD U PYUSD RLUSD GUSD FRAX LUSD SUSD USDS USDN UST USTC VAI USDD USDT0 AEUR EURI EURC EURS EUROC EURCV BFUSD USR USDU USDO USDCV USDQ USAT USX USDZ CASH MUSD".split())
+STABLE=set("USDT USDC FDUSD TUSD BUSD DAI USDP PAX USDD USDE USD1 USDG USDF XUSD U PYUSD RLUSD GUSD FRAX LUSD SUSD USDS USDN UST USTC VAI USDD USDT0 AEUR EURI EURC EURS EUROC EURCV USR USDU USDO USDCV USDQ USAT USX USDZ CASH MUSD".split())
 FIAT=set("EUR GBP AUD BRL TRY RUB UAH NGN ZAR ARS PLN RON IDRT BIDR BKRW".split())
-POLICY={"version":"LIVE-DATA-02-universe-v1","quote_asset":"USDT","status":"TRADING",
+LEVERAGED_ASSETS=set("SOXLB SOXSB KORUB MUUB MVLLB SNXXB INTWB TQQQB SQQQB UVXYB TMFB SKDDB SKUUB".split())
+YIELD_RECEIPTS=set("RWUSD BFUSD LDUSDT".split())
+POLICY={"version":"LIVE-DATA-02-universe-v2","quote_asset":"USDT","status":"TRADING",
         "spot_required":True,"rank_by":"24h quoteVolume Decimal descending; symbol tie-break",
         "top_n":50,"core_symbols":["BTCUSDT","ETHUSDT"],
         "core_policy":"Union top 50 with eligible BTC/ETH, without displacing ranked symbols",
         "stablecoin_definition":"Fiat-pegged and synthetic-dollar tokens, including yield-bearing pegs and historical depegged stablecoins; commodity tokens are separate non-fiat assets",
         "stable_assets":sorted(STABLE),"fiat_assets":sorted(FIAT),
-        "leveraged_rule":"Known base asset plus UP/DOWN/BULL/BEAR suffix, or numeric 2/3/5 L/S suffix",
+        "leveraged_assets":sorted(LEVERAGED_ASSETS),"excluded_yield_receipts":sorted(YIELD_RECEIPTS),
+        "scope_note":"Nonleveraged tokenized equities and commodity tokens remain eligible when TRADING spot; excluded yield receipts are not described as stablecoins",
+        "leveraged_rule":"Explicit leveraged/inverse ETF wrapper list plus known-base UP/DOWN/BULL/BEAR or numeric 2/3/5 L/S suffix",
         "classification_sources":["https://www.binance.com/en/altcoins/stablecoin",
         "https://www.binance.com/en/support/announcement/detail/54de0a1147d04cf382707002a30901fd",
-        "https://www.binance.com/en/support/announcement/detail/9806b3a10d50423aa9c3d18f2b358600"],
+        "https://www.binance.com/en/support/announcement/detail/9806b3a10d50423aa9c3d18f2b358600",
+        "https://www.adgm.com/globalassets/market-disclosure/content/disclosure/disclosure-on-outstanding-certificates-as-of-30-oct-2026_11_01_2026_16-05-02.pdf",
+        "https://www.binance.com/en/how-to-buy/direxion-semiconductor-bear-3x-etf-tokenized-bstocks",
+        "https://www.binance.com/en/support/announcement/detail/1dfe10f0e0fb4e7ab0eb8874e9fdab0e"],
         "limitations":"Explicit versioned taxonomy, not an exchange-provided stablecoin flag; new asset classifications must be reviewed before later runs.",
         "no_retrospective_universe_claim":True}
 def now_ms(): return time.time_ns()//1000000
@@ -178,7 +185,7 @@ def finish(client,manifest):
     compact={k:v for k,v in manifest.items() if k not in ("datasets","backup_datasets","http_errors")}
     keys=("symbol","interval","status","candles","expected_available","coverage","capacity_coverage",
           "history_status","first_open_utc","latest_close_exclusive_utc","missing_count","internal_gap_count",
-          "zero_volume_count","csv_file","csv_sha256","provenance","flags")
+          "zero_volume_count","csv_file","csv_sha256","provenance","flags","invalid_rows","missing_open_times")
     compact["datasets"]=[{k:d.get(k) for k in keys} for d in manifest.get("datasets",[])]
     compact["backup_datasets"]=[{k:d.get(k) for k in keys} for d in manifest.get("backup_datasets",[])]
     compact["http_errors"]=[{k:m.get(k) for k in ("url","http_status","error","body_sha256")} for m in manifest["http_errors"]]
@@ -220,7 +227,8 @@ def market(out):
         if not tradeable:reasons.append("not_TRADING_spot")
         if base.upper() in STABLE:reasons.append("stablecoin")
         if base in FIAT:reasons.append("fiat")
-        if re.search(r"(?:2|3|5)[LS]$",base) or any(base.endswith(s) and base[:-len(s)] in assets for s in ("UP","DOWN","BULL","BEAR")):
+        if base in YIELD_RECEIPTS:reasons.append("stable_value_yield_receipt")
+        if base in LEVERAGED_ASSETS or re.search(r"(?:2|3|5)[LS]$",base) or any(base.endswith(s) and base[:-len(s)] in assets for s in ("UP","DOWN","BULL","BEAR")):
             reasons.append("leveraged_token")
         t=tick.get(symbol);volume=None
         try:
@@ -253,7 +261,7 @@ def market(out):
     csv_save(out/"excluded_pairs.csv",[r for r in universe if not r["eligible"]],fields)
     save(out/"universe_snapshot.json",{"exchange_info_request":exm["id"],"ticker_request":tm["id"],
          "snapshot_utc":utc(snapshot),"all_usdt_pairs":universe,"selected":selected})
-    datasets=[]
+    datasets=[];rechecks=[]
     for asset in selected:
         for interval,step in STEP.items():
             cutoff=snapshot//step*step
@@ -265,6 +273,21 @@ def market(out):
             info,rows=analyse(client,packed,"binance",asset["symbol"],interval,cutoff,"binance",earliest=earliest)
             if err:info["fetch_error"]=err;info["status"]="FAIL"
             datasets.append(info)
+            if info["status"]!="PASS":
+                bad=set(info["missing_open_times"])
+                for invalid in info["invalid_rows"]:
+                    try:bad.add(int(invalid["row"][0]))
+                    except (ValueError,TypeError,IndexError):pass
+                if bad:
+                    lo=min(bad);hi=max(bad)+step
+                    # A bounded same-source recheck is separate evidence, never a
+                    # fabricated fill or a silent replacement of the first response.
+                    if (hi-lo)//step<=1000:
+                        retry,retryerr=binance_fetch(client,asset["symbol"],interval,hi,start=lo,label="anomaly_recheck")
+                        retry_info,_=analyse(client,retry,"binance",asset["symbol"],interval,hi,
+                                             "source_rechecks",expected_start=lo)
+                        rechecks.append({"symbol":asset["symbol"],"interval":interval,
+                                         "target_bad_open_times":sorted(bad),"quality":retry_info,"fetch_error":retryerr})
             print("CAPTURE",asset["symbol"],interval,info["candles"],info["status"],flush=True)
     backup=[];okclock=client.clock(OKX)
     okinstruments,okmeta=client.get(OKX,"/api/v5/public/instruments",{"instType":"SPOT"},label="okx_spot_instruments")
@@ -296,6 +319,7 @@ def market(out):
        "eligible_count":len(eligible),"selected_count":len(selected),"ranking":selected,
        "excluded_tradeable":[r for r in universe if r["tradeable"] and not r["eligible"]],
        "datasets":datasets,"backup_datasets":backup,"backup_unavailable":backup_unavailable,
+       "source_anomaly_rechecks":rechecks,
        "primary_candles":sum(d["candles"] for d in datasets),"primary_files":len(datasets),
        "pass_files":sum(d["status"]=="PASS" for d in datasets),"failed_items":hard,
        "short_history":[{"symbol":d["symbol"],"interval":d["interval"],"candles":d["candles"],"history_status":d["history_status"]} for d in datasets if d["candles"]<1000],
