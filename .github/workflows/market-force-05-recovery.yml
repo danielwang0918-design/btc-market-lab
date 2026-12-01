@@ -1,0 +1,27 @@
+name: MARKET-FORCE-05 public archive smoke
+on:
+  push:
+    branches: [research/market-force-05-data]
+    paths:
+      - 'research/market_force_05/smoke.py'
+      - '.github/workflows/market-force-05-recovery.yml'
+permissions:
+  contents: read
+jobs:
+  smoke:
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Verify eight public BTC and ETH archives
+        run: python3 research/market_force_05/smoke.py
+      - name: Preserve verified bytes and failure log
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: MARKET-FORCE-05-smoke-${{ github.run_id }}
+          path: research/market_force_05/evidence/
+          if-no-files-found: error
+          retention-days: 90
