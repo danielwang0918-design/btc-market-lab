@@ -205,7 +205,7 @@ jobs:
                   wanted = [expected_last_open-2*step, expected_last_open-step, expected_last_open]
                   assert all(t in kept for t in wanted), "Latest three consecutive closed candles not all present"
                   selected = [kept[t] for t in wanted]
-                  path = DATA/(source+"_"+symbol+"_"+interval+".csv")
+                  path = DATA/(source+"_"+label+".csv")
                   with path.open("w",newline="",encoding="utf-8") as fh:
                       writer = csv.DictWriter(fh,fieldnames=list(selected[0]))
                       writer.writeheader()
@@ -292,12 +292,20 @@ jobs:
           schedule_rows = [{"run_id":r["id"],"created_at":r["created_at"],"conclusion":r["conclusion"],
                             "head_sha":r["head_sha"],"html_url":r["html_url"]} for r in schedule_rows
                            if "2026-11-17"<=r["created_at"][:10]<="2026-11-30"]
+          # Every referenced file must remain byte-identical after all probes and captures.
+          for item in probes + attempts:
+              if item.get("csv_file"):
+                  assert digest((OUT/item["csv_file"]).read_bytes()) == item["csv_sha256"]
+              assert digest((OUT/item["response_file"]).read_bytes()) == item["response_sha256"]
+          for item in requests_log:
+              assert digest((OUT/item["body_file"]).read_bytes()) == item["body_sha256"]
           save(OUT/"requests.json",requests_log)
           save(OUT/"archive-audit.json",audit)
           summary = {"study":"LIVE-DATA-01A","generated_at_utc":utc(),"run_id":os.environ["GITHUB_RUN_ID"],
               "head_sha":os.environ["GITHUB_SHA"],"python":platform.python_version(),"system":platform.system(),
               "dataset_policy":"Latest three consecutive fully closed UTC spot candles per symbol/timeframe; separate snapshot, never appended to frozen archive",
               "sources":clocks,"probes":probes,"datasets":datasets,"attempts":attempts,
+              "probe_http_responses":[{k:r[k] for k in ("source","url","http_status","requested_at_utc","received_at_utc","body_sha256","body_file","response_excerpt")} for r in requests_log[:8]],
               "verified_files":sum(d["status"]=="pass" for d in datasets),
               "verified_candles":sum(d["candles"] for d in datasets),
               "archive_audit":audit,"failed_daily_runs":schedule_rows,
