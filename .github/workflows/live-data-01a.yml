@@ -1,0 +1,346 @@
+name: LIVE-DATA-01A public market capture audit
+
+on:
+  push:
+    branches: ["fix/live-data-01a-clock"]
+    paths:
+      - ".github/workflows/live-data-01a.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  actions: read
+
+concurrency:
+  group: live-data-01a-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  public-data:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/checkout@v4
+        with:
+          ref: 0f424ae4011d433675ac4a0d8a871f938d15e12b
+          path: archive-src
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.10"
+      - name: Prove only the clock test and this isolated audit changed
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p evidence
+          git diff --name-only e98c32117f7686d18d9e5a489433e0df5e16ed42 HEAD > evidence/changed-files.txt
+          python - <<'PY'
+          from pathlib import Path
+          changed = set(Path("evidence/changed-files.txt").read_text().splitlines())
+          assert changed == {"test_prospective_daily_archive.py", ".github/workflows/live-data-01a.yml"}, changed
+          PY
+          git diff e98c32117f7686d18d9e5a489433e0df5e16ed42 HEAD -- test_prospective_daily_archive.py > evidence/test-fix.patch
+          python -m unittest -v test_prospective_daily_archive > evidence/archive-tests.log 2>&1
+          cat evidence/archive-tests.log
+      - name: Record actual failed schedule history
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh api --paginate --slurp "repos/$GITHUB_REPOSITORY/actions/runs?event=schedule&per_page=100" > evidence/scheduled-runs.json
+      - name: Probe public endpoints and save verified closed candles
+        shell: bash
+        run: |
+          python - <<'PY'
+          import csv, hashlib, io, json, os, platform, subprocess, tempfile, time, zipfile
+          from datetime import datetime, timezone
+          from decimal import Decimal
+          from pathlib import Path
+          from urllib import request, error, parse
+          import prospective_daily_archive as archive
+          import prospective_validation as gate
+          
+          OUT = Path("evidence")
+          OUT.mkdir(exist_ok=True)
+          RAW = OUT / "responses"
+          RAW.mkdir(exist_ok=True)
+          DATA = OUT / "candles"
+          DATA.mkdir(exist_ok=True)
+          def utc(ms=None):
+              return datetime.fromtimestamp((ms if ms is not None else int(time.time()*1000))/1000, timezone.utc).isoformat()
+          def digest(raw):
+              return hashlib.sha256(raw).hexdigest()
+          def save(path, obj):
+              path.write_text(json.dumps(obj, ensure_ascii=False, sort_keys=True, indent=2)+"\n", encoding="utf-8")
+          def msnow():
+              return time.time_ns() // 1000000
+          
+          lock = gate.lock_check(Path("PROSPECTIVE_LOCK_V1.json"), Path("."))
+          assert lock["symbols"] == ["BTCUSDT","ETHUSDT","SOLUSDT","ZECUSDT","XRPUSDT","BNBUSDT","NEARUSDT","DOGEUSDT"]
+          STEP = {"1h":3600000,"4h":14400000,"1d":86400000}
+          sources = [
+              ("binance_api","https://api.binance.com","binance"),
+              ("binance_vision","https://data-api.binance.vision","binance"),
+              ("okx","https://www.okx.com","okx"),
+              ("bybit","https://api.bybit.com","bybit"),
+          ]
+          requests_log = []
+          def get(source, base, path, params, label):
+              url = base+path+("?" + parse.urlencode(params) if params else "")
+              started = msnow()
+              meta = {"source":source,"url":url,"method":"GET","requested_at_utc":utc(started),"request_ms":started}
+              raw = b""
+              headers = {}
+              status = None
+              try:
+                  req = request.Request(url, headers={"User-Agent":"BTC-Market-Lab-LIVE-DATA-01A/1.0","Accept":"application/json"})
+                  with request.urlopen(req, timeout=20) as resp:
+                      status = resp.status
+                      headers = dict(resp.headers.items())
+                      raw = resp.read(2_000_001)
+                      if len(raw)>2_000_000:
+                          raise ValueError("Response exceeded 2 MB audit bound")
+              except error.HTTPError as exc:
+                  status = exc.code
+                  headers = dict(exc.headers.items())
+                  raw = exc.read(2_000_000)
+                  meta["error"] = str(exc)
+              except Exception as exc:
+                  meta["error"] = type(exc).__name__+": "+str(exc)
+              finished = msnow()
+              stem = str(len(requests_log)+1).zfill(3)+"_"+source+"_"+label
+              body_path = RAW/(stem+".body")
+              body_path.write_bytes(raw)
+              meta.update(http_status=status,received_at_utc=utc(finished),received_ms=finished,
+                          elapsed_ms=finished-started,body_bytes=len(raw),body_sha256=digest(raw),
+                          body_file=str(body_path.relative_to(OUT)),headers=headers,
+                          response_excerpt=raw[:600].decode("utf-8",errors="replace"))
+              obj = None
+              if status == 200:
+                  try:
+                      obj = json.loads(raw)
+                  except Exception as exc:
+                      meta["decode_error"] = str(exc)
+              save(RAW/(stem+".meta.json"),meta)
+              requests_log.append(meta)
+              time.sleep(0.3)
+              return obj,meta
+          
+          def server_time(source,base,kind):
+              path = {"binance":"/api/v3/time","okx":"/api/v5/public/time","bybit":"/v5/market/time"}[kind]
+              obj,meta = get(source,base,path,{},"time")
+              try:
+                  if kind == "binance":
+                      server = int(obj["serverTime"])
+                  elif kind == "okx":
+                      assert obj["code"]=="0"
+                      server = int(obj["data"][0]["ts"])
+                  else:
+                      assert obj["retCode"]==0
+                      server = int(obj["result"]["timeNano"])//1000000
+                  skew = server-(meta["request_ms"]+meta["received_ms"])//2
+                  assert abs(skew)<=60000, "Server/runner clock mismatch exceeds 60 seconds"
+                  return {"valid":True,"server_ms":server,"server_utc":utc(server),"skew_ms":skew,
+                          "http_status":meta["http_status"],"body_sha256":meta["body_sha256"]}
+              except Exception as exc:
+                  return {"valid":False,"error":type(exc).__name__+": "+str(exc),
+                          "http_status":meta["http_status"],"body_sha256":meta["body_sha256"]}
+          
+          def candles(source,base,kind,symbol,interval,clock,label):
+              if kind == "binance":
+                  path,params = "/api/v3/klines",{"symbol":symbol,"interval":interval,"limit":5}
+              elif kind == "okx":
+                  path,params = "/api/v5/market/candles",{"instId":symbol[:-4]+"-USDT",
+                      "bar":{"1h":"1H","4h":"4H","1d":"1Dutc"}[interval],"limit":5}
+              else:
+                  path,params = "/v5/market/kline",{"category":"spot","symbol":symbol,
+                      "interval":{"1h":"60","4h":"240","1d":"D"}[interval],"limit":5}
+              obj,meta = get(source,base,path,params,label)
+              result = {"source":source,"symbol":symbol,"interval":interval,
+                        "http_status":meta["http_status"],"response_file":meta["body_file"],
+                        "response_sha256":meta["body_sha256"],"received_at_utc":meta["received_at_utc"],
+                        "status":"unavailable","candles":0}
+              try:
+                  assert obj is not None, "No successful JSON response"
+                  if kind == "binance":
+                      assert isinstance(obj,list), "Unexpected Binance response"
+                      rows = obj
+                  elif kind == "okx":
+                      assert obj.get("code")=="0", str(obj)
+                      rows = obj["data"]
+                  else:
+                      assert obj.get("retCode")==0, str(obj)
+                      assert obj["result"]["category"]=="spot" and obj["result"]["symbol"]==symbol
+                      rows = obj["result"]["list"]
+                  result["returned_rows"] = len(rows)
+                  assert clock["valid"], "Exchange time not verified"
+                  cutoff = min(clock["server_ms"],meta["request_ms"])
+                  step = STEP[interval]
+                  expected_last_open = cutoff//step*step-step
+                  kept = {}
+                  excluded = 0
+                  for row in rows:
+                      op = int(row[0])
+                      close_exclusive = op+step
+                      assert op%step==0, "Non-UTC-aligned candle"
+                      if kind=="binance":
+                          assert int(row[6])==close_exclusive-1, "Unexpected exchange close time"
+                      if close_exclusive>cutoff or (kind=="okx" and str(row[8])!="1"):
+                          excluded += 1
+                          continue
+                      vals = [Decimal(str(x)) for x in row[1:6]]
+                      o,h,l,c,v = vals
+                      assert all(x.is_finite() for x in vals)
+                      assert min(o,h,l,c)>0 and v>=0 and l<=min(o,c)<=max(o,c)<=h, "Invalid OHLCV"
+                      assert op not in kept, "Duplicate candle"
+                      kept[op]={"exchange":kind,"endpoint":base,"market":"spot","symbol":symbol,
+                          "interval":interval,"open_time_ms":op,"open_time_utc":utc(op),
+                          "close_exclusive_ms":close_exclusive,"close_exclusive_utc":utc(close_exclusive),
+                          "open":str(row[1]),"high":str(row[2]),"low":str(row[3]),"close":str(row[4]),
+                          "base_volume":str(row[5]),"observed_at_utc":meta["received_at_utc"],
+                          "source_response_sha256":meta["body_sha256"]}
+                  wanted = [expected_last_open-2*step, expected_last_open-step, expected_last_open]
+                  assert all(t in kept for t in wanted), "Latest three consecutive closed candles not all present"
+                  selected = [kept[t] for t in wanted]
+                  path = DATA/(source+"_"+symbol+"_"+interval+".csv")
+                  with path.open("w",newline="",encoding="utf-8") as fh:
+                      writer = csv.DictWriter(fh,fieldnames=list(selected[0]))
+                      writer.writeheader()
+                      writer.writerows(selected)
+                  result.update(status="pass",candles=len(selected),excluded_unclosed_rows=excluded,
+                      cutoff_utc=utc(cutoff),latest_open_utc=utc(expected_last_open),
+                      latest_close_exclusive_utc=utc(expected_last_open+step),
+                      csv_file=str(path.relative_to(OUT)),csv_bytes=path.stat().st_size,
+                      csv_sha256=digest(path.read_bytes()),latest_candle=selected[-1])
+              except Exception as exc:
+                  result["error"]=type(exc).__name__+": "+str(exc)
+              return result
+          
+          clocks = {}
+          probes = []
+          for source,base,kind in sources:
+              clocks[source] = server_time(source,base,kind)
+              probes.append(candles(source,base,kind,"BTCUSDT","1h",clocks[source],"probe_BTCUSDT_1h"))
+          datasets = []
+          attempts = []
+          for symbol in lock["symbols"]:
+              for interval in STEP:
+                  chosen = None
+                  for source,base,kind in sources:
+                      if not clocks[source]["valid"]:
+                          continue
+                      result = candles(source,base,kind,symbol,interval,clocks[source],symbol+"_"+interval)
+                      attempts.append(result)
+                      if result["status"]=="pass":
+                          chosen=result
+                          break
+                  datasets.append(chosen or {"symbol":symbol,"interval":interval,"status":"unavailable","candles":0})
+          
+          audit = {"archive_commit":"0f424ae4011d433675ac4a0d8a871f938d15e12b",
+                   "archive_written":False,"backfill_performed":False}
+          ad = Path("archive-src/forward_archive")
+          try:
+              header = archive._archive_header(ad,lock)
+              seed = archive._seed_map(ad/archive.SEED_NAME,lock)
+              genesis = gate.read_json(ad/archive.GENESIS_NAME)
+              latest = gate.read_json(ad/archive.LAST_NAME)
+              gate.verify_record(genesis,lock)
+              gate.verify_record(latest,lock)
+              assert genesis["record_sha256"]==archive.GENESIS_RECORD_SHA256
+              days = sorted((ad/"days").iterdir()) if (ad/"days").is_dir() else []
+              audit.update(seed_sha256=digest((ad/archive.SEED_NAME).read_bytes()),
+                  genesis_sha256=digest((ad/archive.GENESIS_NAME).read_bytes()),
+                  genesis_record_sha256=genesis["record_sha256"],
+                  latest_asof_utc=latest["asof_utc"],latest_record_sha256=latest["record_sha256"],
+                  archived_day_count=len(days),days_directory_exists=(ad/"days").is_dir())
+              # Run the existing read-only verifier without repairing or inventing directories.
+              try:
+                  with tempfile.TemporaryDirectory() as td:
+                      native = archive.reconstruct(ad,Path(td),lock)
+                  audit["native_verifier"]={"status":"pass","archived_days":native["archived_days"]}
+              except Exception as exc:
+                  audit["native_verifier"]={"status":"blocked","error":type(exc).__name__+": "+str(exc)}
+              assert not days and latest["record_sha256"]==genesis["record_sha256"], "Archive advanced; inspect daily deltas before counting"
+              begin = gate.parse_utc("2026-11-17T00:00:00+00:00")
+              end = gate.parse_utc("2026-12-01T00:00:00+00:00")
+              files = []
+              for name,raw in sorted(seed.items()):
+                  meta = lock["frozen_data_prefixes"][name]
+                  rows = list(csv.DictReader(io.StringIO(raw.decode("utf-8-sig"))))
+                  step = STEP[meta["interval"]]
+                  opens = {int(r["open_time"]) for r in rows}
+                  wanted = set(range(begin,end,step))
+                  last = max(opens)
+                  files.append({"file":name,"bytes":len(raw),"sha256":digest(raw),"candles":len(rows),
+                      "last_open_utc":utc(last),"last_close_exclusive_utc":utc(last+step),
+                      "requested_gap_start_utc":utc(begin),"requested_gap_end_exclusive_utc":utc(end),
+                      "expected_bars":len(wanted),"observed_bars":len(wanted&opens),
+                      "missing_bars":len(wanted-opens),
+                      "backfill_from_open_utc":utc(last+step)})
+              audit["files"]=files
+              audit["frozen_files_verified"]=len(files)
+              audit["status"]="source_verified"
+          except Exception as exc:
+              audit.update(status="blocked",error=type(exc).__name__+": "+str(exc))
+          
+          schedule_pages = json.loads((OUT/"scheduled-runs.json").read_text())
+          schedule_rows = [r for page in schedule_pages for r in page["workflow_runs"]
+                           if r["path"]==".github/workflows/prospective-daily-archive.yml"]
+          schedule_rows = [{"run_id":r["id"],"created_at":r["created_at"],"conclusion":r["conclusion"],
+                            "head_sha":r["head_sha"],"html_url":r["html_url"]} for r in schedule_rows
+                           if "2026-11-17"<=r["created_at"][:10]<="2026-11-30"]
+          save(OUT/"requests.json",requests_log)
+          save(OUT/"archive-audit.json",audit)
+          summary = {"study":"LIVE-DATA-01A","generated_at_utc":utc(),"run_id":os.environ["GITHUB_RUN_ID"],
+              "head_sha":os.environ["GITHUB_SHA"],"python":platform.python_version(),"system":platform.system(),
+              "dataset_policy":"Latest three consecutive fully closed UTC spot candles per symbol/timeframe; separate snapshot, never appended to frozen archive",
+              "sources":clocks,"probes":probes,"datasets":datasets,"attempts":attempts,
+              "verified_files":sum(d["status"]=="pass" for d in datasets),
+              "verified_candles":sum(d["candles"] for d in datasets),
+              "archive_audit":audit,"failed_daily_runs":schedule_rows,
+              "limitations":["Snapshots collected now do not prove historical prospective registration.",
+                  "Alternative exchanges remain distinct data sources and cannot fill Binance archive rows.",
+                  "No strategy, original Genesis, historical source bytes, or previous results were changed.",
+                  "Native archive verifier failure, if present, requires a separately reviewed correction."]}
+          save(OUT/"summary.json",summary)
+          lines = ["# LIVE-DATA-01A execution evidence","", "Run: "+summary["run_id"],
+                   "Source commit: "+summary["head_sha"],"UTC: "+summary["generated_at_utc"],"",
+                   "| Source | Time HTTP | Candle HTTP | Probe |",
+                   "|---|---:|---:|---|"]
+          for p in probes:
+              lines.append("|"+p["source"]+"|"+str(clocks[p["source"]]["http_status"])+"|"+str(p["http_status"])+"|"+p["status"]+"|")
+          lines += ["","| Symbol | Interval | Source | Closed bars | Latest close (exclusive UTC) | CSV SHA256 |",
+                    "|---|---|---|---:|---|---|"]
+          for d in datasets:
+              lines.append("|"+"|".join(str(d.get(k,"")) for k in ("symbol","interval","source","candles","latest_close_exclusive_utc","csv_sha256"))+"|")
+          lines += ["","Archive source audit: "+audit["status"],
+                    "Native archive verifier: "+json.dumps(audit.get("native_verifier",{})),
+                    "Historical backfill performed: false.",
+                    "No retrospective observation may be represented as an on-time prospective registration."]
+          (OUT/"report.md").write_text("\n".join(lines)+"\n")
+          with (OUT/"SHA256SUMS").open("w") as fh:
+              for p in sorted(OUT.rglob("*")):
+                  if p.is_file() and p.name!="SHA256SUMS":
+                      fh.write(digest(p.read_bytes())+"  "+str(p.relative_to(OUT))+"\n")
+          manifest_sha=digest((OUT/"SHA256SUMS").read_bytes())
+          print("LIVE_DATA_01A_SUMMARY_BEGIN")
+          print(json.dumps(summary,sort_keys=True))
+          print("LIVE_DATA_01A_SUMMARY_END")
+          print("SHA256SUMS_SHA256="+manifest_sha)
+          with open(os.environ["GITHUB_STEP_SUMMARY"],"a") as fh:
+              fh.write((OUT/"report.md").read_text())
+          assert summary["verified_files"]==24, "Not all 24 symbol/timeframe snapshots are available"
+          assert audit["status"]=="source_verified", "Frozen archive provenance not verified"
+          
+          PY
+      - name: Publish raw HTTP evidence, candles, timestamps and SHA256 manifest
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: LIVE-DATA-01A-${{ github.run_id }}
+          path: evidence/
+          if-no-files-found: error
+          retention-days: 90
