@@ -28,7 +28,8 @@ jobs:
         with:
           python-version: "3.11"
       - name: Install fixed research indicator library
-        run: python -m pip install --only-binary=:all: numpy==2.2.6 TA-Lib==0.6.8
+        run: |
+          python -m pip install --only-binary=:all: numpy==2.2.6 TA-Lib==0.6.8
       - name: Restore accepted state and immutable original evidence
         env:
           GH_TOKEN: ${{ github.token }}
