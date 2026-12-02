@@ -1,0 +1,161 @@
+{
+  "task": "MARKET-DATA-AUTO-04",
+  "date_taipei": "2026-12-02",
+  "tested_implementation_commit": "d7928ed2e3559d3b720e8aa8f350bdfe0251713e",
+  "scope": "all 70 unittest cases on the selected reference-based branch; 32 new and 38 pre-existing; not all historical branches",
+  "runs": [
+    {
+      "run_id": 46814116324,
+      "job_id": 143231341392,
+      "event": "workflow_dispatch",
+      "conclusion": "success",
+      "artifact_id": 15573330118,
+      "artifact_sha256": "2c1ae4a68d5a6251597cc6082b8d9fc08522a6811c0b76b2335553bd59132367",
+      "proof": {
+        "backup": {
+          "backup_id": "5e8c7c33-a5fe-4465-afca-d02e04c4905a",
+          "counts": {
+            "backup_manifest": 1,
+            "collection_runs": 2,
+            "data_quality_issues": 31,
+            "data_sources": 6,
+            "derivative_snapshots": 10,
+            "market_candles": 6,
+            "raw_responses": 12
+          },
+          "created_ms": 1796187725510,
+          "database": "backup.sqlite",
+          "database_sha256": "0b54490ec21ee2a767a5192ecc8a46ce8e91b788c543ea1a36eba783619dc6f4",
+          "format": "market-data-auto04-backup-v1",
+          "github_run_id": "46814116324",
+          "logical_sha256": "49c8336bc515d6645d11710050bbe81623a71a55fe15abcbe93fa8dfff3baa64",
+          "schema_version": 1
+        },
+        "cross_run": {
+          "reason": "no previous_run_id supplied",
+          "status": "NOT_RUN"
+        },
+        "tests": {
+          "errors": 0,
+          "failure_cases": [],
+          "failures": 0,
+          "run": 70,
+          "scope": "complete unittest discovery on checked-out branch; includes AUTO-04",
+          "skipped": 0,
+          "successful": true
+        }
+      }
+    },
+    {
+      "run_id": 46814266138,
+      "job_id": 143231842265,
+      "event": "workflow_dispatch",
+      "conclusion": "success",
+      "artifact_id": 15572666926,
+      "artifact_sha256": "09d106f9bccfc5098cffc40e0eee7852f853db89218d0e14dc1ca8f225936b83",
+      "proof": {
+        "backup": {
+          "backup_id": "1faaa5c5-6000-4559-ad34-027c34707062",
+          "counts": {
+            "backup_manifest": 2,
+            "collection_runs": 4,
+            "data_quality_issues": 62,
+            "data_sources": 6,
+            "derivative_snapshots": 10,
+            "market_candles": 6,
+            "raw_responses": 24
+          },
+          "created_ms": 1796187799435,
+          "database": "backup.sqlite",
+          "database_sha256": "ab562897b9ab17808f3e044fbef8f833f4c6824e57290f20d9db018cb3fe2529",
+          "format": "market-data-auto04-backup-v1",
+          "github_run_id": "46814266138",
+          "logical_sha256": "868ef464a965d9169aa9391158c6786ff67370d6c78aa3b35bb98df6d535538c",
+          "schema_version": 1
+        },
+        "cross_run": {
+          "after": {
+            "backup_manifest": 1,
+            "collection_runs": 3,
+            "data_quality_issues": 59,
+            "data_sources": 6,
+            "derivative_snapshots": 10,
+            "market_candles": 6,
+            "raw_responses": 24
+          },
+          "before": {
+            "backup_manifest": 1,
+            "collection_runs": 2,
+            "data_quality_issues": 31,
+            "data_sources": 6,
+            "derivative_snapshots": 10,
+            "market_candles": 6,
+            "raw_responses": 12
+          },
+          "parent": {
+            "artifact_id": 15573330118,
+            "artifact_sha256": "2c1ae4a68d5a6251597cc6082b8d9fc08522a6811c0b76b2335553bd59132367",
+            "database_sha256": "0b54490ec21ee2a767a5192ecc8a46ce8e91b788c543ea1a36eba783619dc6f4",
+            "head_sha": "d7928ed2e3559d3b720e8aa8f350bdfe0251713e",
+            "run_id": "46814116324"
+          },
+          "proof": "fresh runner restored verified prior artifact; replay added receipts, no duplicate markets",
+          "status": "PASS"
+        },
+        "tests": {
+          "errors": 0,
+          "failure_cases": [],
+          "failures": 0,
+          "run": 70,
+          "scope": "complete unittest discovery on checked-out branch; includes AUTO-04",
+          "skipped": 0,
+          "successful": true
+        }
+      }
+    }
+  ],
+  "quality": {
+    "integrity_check": "ok",
+    "raw_and_package_hash_checks": "passed in Actions",
+    "normalized_data_kind": "synthetic_only",
+    "candles": 6,
+    "snapshots": 10,
+    "raw_responses": 24,
+    "quality_issue_records": 62,
+    "real_research_records": 0
+  },
+  "live_smoke": [
+    {
+      "source": "kraken",
+      "status": "skipped",
+      "reason": "RAW_ARTIFACT_PERMISSION_PENDING",
+      "requests_sent": 0,
+      "http_status": null,
+      "new_real_records": 0
+    },
+    {
+      "source": "hyperliquid",
+      "status": "skipped",
+      "reason": "RAW_ARTIFACT_PERMISSION_PENDING",
+      "requests_sent": 0,
+      "http_status": null,
+      "new_real_records": 0
+    },
+    {
+      "source": "deribit",
+      "status": "skipped",
+      "reason": "COLLECTION_PERMISSION_PENDING",
+      "requests_sent": 0,
+      "http_status": null,
+      "new_real_records": 0
+    }
+  ],
+  "pending": [
+    "collection/public artifact rights and real smoke",
+    "Hyperliquid OI and funding native-field unit/period confirmation",
+    "Deribit personal-use scope confirmation",
+    "private long-term storage and any production schedule require later approval"
+  ],
+  "main_unchanged": "3e82556cd2add416cd797b466fcfc0e2edaa86a7",
+  "publication_note": "Raw fixtures are clearly synthetic. No new real HTTP200 or real market coverage is claimed."
+}

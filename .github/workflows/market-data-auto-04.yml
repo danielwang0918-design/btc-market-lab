@@ -1,0 +1,78 @@
+name: MARKET-DATA-AUTO-04 manual SQLite acceptance
+
+on:
+  workflow_dispatch:
+    inputs:
+      previous_run_id:
+        description: "Prior successful AUTO-04 manual Run ID; empty starts a new synthetic DB"
+        required: false
+        type: string
+        default: ""
+      live_smoke:
+        description: "Check public source permission gates; call only approved collection+artifact sources"
+        required: false
+        type: boolean
+        default: false
+  workflow_call:
+    inputs:
+      previous_run_id:
+        required: false
+        type: string
+        default: ""
+      live_smoke:
+        required: false
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+  actions: read
+
+concurrency:
+  group: market-data-auto04-manual
+  cancel-in-progress: false
+
+jobs:
+  acceptance:
+    if: github.repository == 'danielwang0918-design/btc-market-lab' && github.ref_name == 'research/market-data-auto-04'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - name: Checkout the exact manually selected commit
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - name: Complete unit suite, synthetic integration, verified restore and gated smoke
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PREVIOUS_RUN_ID: ${{ inputs.previous_run_id }}
+          LIVE_SMOKE: ${{ inputs.live_smoke }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          args=(--out md4-output --previous-run-id "$PREVIOUS_RUN_ID")
+          if [[ "$LIVE_SMOKE" == "true" ]]; then
+            args+=(--live-smoke)
+          fi
+          python -m market_data_auto04.acceptance "${args[@]}"
+      - name: Preserve actual reports, schema, database, raw bytes and checksums
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: market-data-auto04-${{ github.run_id }}
+          path: md4-output/
+          if-no-files-found: error
+          retention-days: 90
+      - name: Publish concise run status
+        if: always()
+        shell: bash
+        run: |
+          if [[ -f md4-output/REPORT_ZH_TW.md ]]; then
+            cat md4-output/REPORT_ZH_TW.md >> "$GITHUB_STEP_SUMMARY"
+          else
+            echo "AUTO-04 acceptance did not finish; inspect logs and uploaded partial evidence." >> "$GITHUB_STEP_SUMMARY"
+          fi
