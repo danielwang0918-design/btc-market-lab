@@ -1,0 +1,54 @@
+name: FORESIGHT-05 public archive timestamp audit
+on:
+  push:
+    branches: [research/market-force-05-data]
+    paths: ['.github/workflows/foresight-05-archive-audit.yml']
+permissions:
+  contents: read
+jobs:
+  acquire:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Verify fixed timestamp audit samples
+        run: |
+          mkdir -p evidence
+          python3 - <<'PY'
+          import urllib.request,hashlib,zipfile,io,json,datetime
+          from pathlib import Path
+          root=Path('evidence')
+          results=[]
+          # Dates fixed by prior timing diagnostic, never by model outcome.
+          for day in ['2026-07-01','2026-10-15','2026-11-15','2026-11-16','2026-11-29']:
+              for kind in ['klines','markPriceKlines']:
+                  name=f'BTCUSDT-5m-{day}.zip'
+                  url=f'https://data.binance.vision/data/futures/um/daily/{kind}/BTCUSDT/5m/{name}'
+                  r=dict(day=day,kind=kind,url=url)
+                  try:
+                      with urllib.request.urlopen(url+'.CHECKSUM',timeout=20) as f: c=f.read()
+                      with urllib.request.urlopen(url,timeout=20) as f: b=f.read()
+                      h=hashlib.sha256(b).hexdigest()
+                      assert c.decode().split()[0].lower()==h
+                      assert c.decode().split()[1].lstrip('*')==name
+                      with zipfile.ZipFile(io.BytesIO(b)) as z:
+                          assert z.testzip() is None and len(z.namelist())==1
+                      p=root/kind/name
+                      p.parent.mkdir(exist_ok=True)
+                      p.write_bytes(b)
+                      p.with_name(name+'.CHECKSUM').write_bytes(c)
+                      r.update(status='VERIFIED',sha256=h,bytes=len(b))
+                  except Exception as e: r.update(status='FAILED',error=repr(e))
+                  results.append(r)
+          (root/'log.json').write_text(json.dumps(results,indent=2))
+          n=sum(r['status']=='VERIFIED' for r in results)
+          print('VERIFIED',n,'OF',len(results))
+          assert n==10
+          PY
+      - name: Preserve verified files and log
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: FORESIGHT-05-archive-audit-${{ github.run_id }}
+          path: evidence/
+          retention-days: 90
+          if-no-files-found: error
