@@ -1,0 +1,45 @@
+name: FORESIGHT-12 independent timestamp smoke
+on:
+  push:
+    branches: [research/market-force-05-data]
+    paths: ['.github/workflows/foresight-12-timestamp.yml']
+permissions:
+  contents: read
+jobs:
+  probe:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Test public RFC3161 service on synthetic record only
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p evidence
+          cd evidence
+          printf 'FORESIGHT-12 synthetic only; no forecast; no user data\n' > record.txt
+          date -u +%FT%TZ >> record.txt
+          openssl version > openssl.txt
+          sha256sum record.txt > record.sha256
+          curl --fail --max-time 20 -sS https://freetsa.org/files/tsa.crt -o tsa.crt
+          curl --fail --max-time 20 -sS https://freetsa.org/files/cacert.pem -o cacert.pem
+          printf '%s\n' '8bfb0305bb64e2571ca507552ef3245cb1c2fee8728e0ff8689225081ea13467  tsa.crt' '2151b61137ffa86bf664691ba67e7da0b19f98c758e3d228d5d8ebf27e044438  cacert.pem' > cert_expected.sha256
+          sha256sum -c cert_expected.sha256
+          openssl ts -query -data record.txt -sha256 -cert -out query.tsq
+          date -u +%FT%TZ > request_utc.txt
+          curl --fail --max-time 30 -sS -D headers.txt -H 'Content-Type: application/timestamp-query' --data-binary @query.tsq https://freetsa.org/tsr -o response.tsr
+          date -u +%FT%TZ > received_utc.txt
+          openssl ts -reply -in response.tsr -text > response.txt
+          openssl ts -verify -in response.tsr -queryfile query.tsq -CAfile cacert.pem -untrusted tsa.crt 2>&1 | tee verify_query.txt
+          openssl ts -verify -in response.tsr -data record.txt -CAfile cacert.pem -untrusted tsa.crt 2>&1 | tee verify_data.txt
+          cp record.txt tampered.txt
+          printf 'changed\n' >> tampered.txt
+          if openssl ts -verify -in response.tsr -data tampered.txt -CAfile cacert.pem -untrusted tsa.crt > verify_tamper.txt 2>&1; then exit 1; fi
+          echo 'Synthetic timestamp verified; altered content rejected.'
+      - name: Preserve timestamp evidence even on failure
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: FORESIGHT-12-timestamp-${{ github.run_id }}
+          path: evidence/
+          retention-days: 90
+          if-no-files-found: error
