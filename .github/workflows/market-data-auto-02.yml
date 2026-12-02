@@ -1,0 +1,51 @@
+name: MARKET-DATA-AUTO-02
+on:
+  push:
+    branches: [research/market-force-05-data]
+    paths: ['.github/workflows/market-data-auto-02.yml']
+permissions:
+  contents: read
+jobs:
+  acquire:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - run: |
+          mkdir -p evidence
+          python3 - <<'PY'
+          import urllib.request as u, urllib.error, json, hashlib, datetime, concurrent.futures
+          from pathlib import Path
+          plan={
+          'kraken_ohlc':('https://api.kraken.com/0/public/OHLC?pair=XBTUSD&interval=60',None),
+          'deribit_index':('https://www.deribit.com/api/v2/public/get_index_price?index_name=btc_usd',None),
+          'deribit_funding':('https://www.deribit.com/api/v2/public/ticker?instrument_name=BTC-PERPETUAL',None),
+          'hyperliquid_meta':('https://api.hyperliquid.xyz/info',{'type':'metaAndAssetCtxs'}),
+          'bybit_archive_index':('https://public.bybit.com/trading/BTCUSDT/',None),
+          'binance_archive_checksum':('https://data.binance.vision/data/futures/um/daily/metrics/BTCUSDT/BTCUSDT-metrics-2026-12-01.zip.CHECKSUM',None)}
+          now=lambda:datetime.datetime.now(datetime.timezone.utc).isoformat()
+          def get(item):
+              name,(url,body)=item
+              r=dict(name=name,url=url,request_utc=now())
+              try:
+                  req=u.Request(url,data=json.dumps(body).encode() if body else None,headers={'Content-Type':'application/json'} if body else {})
+                  try:
+                      with u.urlopen(req,timeout=20) as f: b=f.read(5000000); status=f.status
+                  except urllib.error.HTTPError as e: b=e.read(5000000); status=e.code
+                  Path('evidence',name+'.raw').write_bytes(b)
+                  r.update(http=status,received_utc=now(),sha256=hashlib.sha256(b).hexdigest(),bytes=len(b))
+                  try:
+                      j=json.loads(b)
+                      r['json_type']=type(j).__name__
+                      if isinstance(j,dict): r['keys']=list(j); r['error']=j.get('error')
+                  except ValueError: pass
+              except Exception as e: r['error']=repr(e)
+              return r
+          with concurrent.futures.ThreadPoolExecutor(max_workers=3) as p: rows=list(p.map(get,plan.items()))
+          Path('evidence/capture.json').write_text(json.dumps(rows,indent=2))
+          print(json.dumps(rows))
+          PY
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: MARKET-DATA-AUTO-02-${{ github.run_id }}
+          path: evidence/
+          retention-days: 90
