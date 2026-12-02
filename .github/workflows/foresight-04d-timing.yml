@@ -1,0 +1,57 @@
+name: FORESIGHT-04D public timing probe
+on:
+  push:
+    branches: [research/market-force-05-data]
+    paths: ['.github/workflows/foresight-04d-timing.yml']
+permissions:
+  contents: read
+jobs:
+  probe:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Record public REST and archive bytes (no trading)
+        run: |
+          mkdir -p evidence
+          python3 - <<'PY'
+          import urllib.request, urllib.error, urllib.parse, datetime as dt, json, hashlib, concurrent.futures
+          from pathlib import Path
+          root=Path('evidence')
+          now=lambda: dt.datetime.now(dt.timezone.utc).isoformat()
+          # Fixed recent overlap for provenance only; 5min source audit, no subhour signals.
+          start=int(dt.datetime(2026,11,29,tzinfo=dt.timezone.utc).timestamp()*1000)
+          end=start+86400000-1
+          q=urllib.parse.urlencode(dict(symbol='BTCUSDT',period='5m',startTime=start,endTime=end,limit=500))
+          base='https://fapi.binance.com/futures/data/'
+          archive='https://data.binance.vision/data/futures/um/daily/metrics/BTCUSDT/BTCUSDT-metrics-2026-11-29.zip'
+          plan={k:base+k+'?'+q for k in ('openInterestHist','topLongShortPositionRatio','topLongShortAccountRatio')}
+          plan.update({'archive':archive,'archive_checksum':archive+'.CHECKSUM','server_time':'https://fapi.binance.com/fapi/v1/time'})
+          def get(item):
+              k,u=item
+              r=dict(name=k,url=u,request_utc=now())
+              try:
+                  with urllib.request.urlopen(u,timeout=20) as response:
+                      b=response.read()
+                      r.update(status=response.status,headers=dict(response.headers))
+              except urllib.error.HTTPError as e:
+                  b=e.read()
+                  r.update(status=e.code,headers=dict(e.headers))
+              except Exception as e:
+                  r.update(error=repr(e),received_utc=now())
+                  return r
+              r.update(received_utc=now(),bytes=len(b),sha256=hashlib.sha256(b).hexdigest())
+              (root/(k+'.raw')).write_bytes(b)
+              return r
+          with concurrent.futures.ThreadPoolExecutor(max_workers=3) as pool:
+              rows=list(pool.map(get,plan.items()))
+          (root/'capture.json').write_text(json.dumps(rows,indent=2))
+          for r in rows: print(r['name'],r.get('status'),r.get('bytes'),r.get('error'))
+          PY
+      - name: Preserve data and failure evidence
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: FORESIGHT-04D-timing-${{ github.run_id }}
+          path: evidence/
+          retention-days: 90
+          if-no-files-found: error
