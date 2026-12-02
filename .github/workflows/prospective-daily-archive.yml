@@ -10,6 +10,17 @@ on:
   schedule:
     - cron: "45 0 * * *"  # 00:45 UTC = 08:45 Taiwan; GitHub schedules may be delayed
   workflow_dispatch:
+    inputs:
+      previous_run_id:
+        description: "AUTO-04 branch only: previous successful manual Run ID"
+        required: false
+        type: string
+        default: ""
+      live_smoke:
+        description: "AUTO-04 branch only: permission-gated public smoke"
+        required: false
+        type: boolean
+        default: false
 
 permissions:
   contents: write  # ONLY push a non-force commit to research/prospective-archive-v1
@@ -21,7 +32,7 @@ concurrency:
 
 jobs:
   append:
-    if: github.repository == 'danielwang0918-design/btc-market-lab'
+    if: github.repository == 'danielwang0918-design/btc-market-lab' && github.ref_name == 'main'
     runs-on: ubuntu-latest
     timeout-minutes: 60
     steps:
@@ -127,3 +138,13 @@ jobs:
             archive-repo/forward_archive/archive_contract.json
           if-no-files-found: warn
           retention-days: 90
+  # Branch-only entry through an already registered workflow; main is not edited or deployed.
+  md4_acceptance:
+    if: github.event_name == 'workflow_dispatch' && github.ref_name == 'research/market-data-auto-04'
+    permissions:
+      contents: read
+      actions: read
+    uses: ./.github/workflows/market-data-auto-04.yml
+    with:
+      previous_run_id: ${{ inputs.previous_run_id || '' }}
+      live_smoke: ${{ inputs.live_smoke || false }}
