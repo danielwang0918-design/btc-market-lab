@@ -1,8 +1,11 @@
 # MARKET-DATA-AUTO-04｜資料基礎設施研究交付
 
-編製日期：2026-12-02（台灣）。狀態：**程式草案；等待手動 Actions 實際驗收**。
-本文件不是已通過的測試報告；每次實際結果以 Artifact 的 acceptance.json、tests.json、
-REPORT_ZH_TW.md、quality_issues.json 及 SHA256SUMS.json 為準。
+編製日期：2026-12-02（台灣）。狀態：**離線測試與跨 Run 持久化驗證通過；真實資料供應驗收仍 BLOCKED**。
+已完成兩次實際手動 Actions；詳細證據見本文件末段及 ACCEPTANCE_EVIDENCE.json。
+兩次執行的程式版本均為 d7928ed2e3559d3b720e8aa8f350bdfe0251713e。
+後續報告提交僅更新交付文件，不改變已測程式、測試或工作流。
+Artifact 的 acceptance.json、tests.json、REPORT_ZH_TW.md、quality_issues.json
+及 SHA256SUMS.json 保留每次執行當時的完整證據。
 
 ## 開發前檢查
 
@@ -83,9 +86,10 @@ sources.py 分開記錄 collection_permission、research_permission、artifact_p
 
 ## 手動驗收及強制案例
 
-新增測試檔含 32 項離線案例，涵蓋使用者列出的全部 12 項要求；
-「有測試定義」不等於已執行通過。完整 suite 由 unittest discovery 執行，
-不只挑本次新增測試，也不刪除或跳過既有測試。
+新增測試檔含 32 項離線案例，涵蓋使用者列出的全部 12 項要求。
+兩次手動執行均完成此分支全部 70 項 unittest（新增 32、原有 38），失敗/錯誤/跳過皆 0。
+這個計數只涵蓋本次參考分支，不代表其他歷史研究分支的全部測試。
+沒有刪除、放寬或跳過既有測試。
 
 | 要求 | 驗證重點 |
 |---|---|
@@ -132,11 +136,63 @@ Artifact 90 天到期，也可能被刪除，不是長期保存承諾。
 不購買服務，不擅自新建私人儲存、發布資料或啟用正式定時任務。
 回退只停用新收集入口、保留不可變備份；不回寫/覆蓋凍結資料。
 
+## 已完成的實際驗收
+
+使用者完成 GitHub 網頁登入後，已透過網頁執行兩次 workflow_dispatch；
+未使用本機 Mac Terminal。兩次原 append job 均 skipped，僅開發分支驗收 job 執行。
+
+| 驗收 | 第一次 | 第二次 |
+|---|---|---|
+| Run ID | [46814116324](https://github.com/danielwang0918-design/btc-market-lab/actions/runs/46814116324) | [46814266138](https://github.com/danielwang0918-design/btc-market-lab/actions/runs/46814266138) |
+| 實際開始時間（UTC） | 2026-12-02 05:02 | 2026-12-02 05:03 |
+| 完整測試 | 70/70，失敗/錯誤/跳過 0 | 70/70，失敗/錯誤/跳過 0 |
+| 合成整合、同 Run 還原 | PASS | PASS |
+| 跨 Run 還原 | NOT_RUN（首次無前次） | PASS，從第一次 Artifact 還原 |
+| Artifact ID | 15573330118 | 15572666926 |
+| Artifact bytes | 36299 | 48396 |
+| 合成市場 K 線 | 6 | 6 |
+| 合成衍生品快照 | 10 | 10 |
+| 原始回應紀錄 | 12 | 24 |
+| SQLite integrity_check | ok | ok |
+
+第二次在全新 runner 核驗第一份 ZIP digest、逐檔 SHA256、DB byte/logical SHA、
+外鍵/完整性/原始回應後還原。重播固定合成資料，市場筆數保持 6/10，
+raw receipts 從 12 增至 24。未用同一次執行的 round-trip 冒充此跨 Run 結果。
+
+Artifact ZIP SHA256：
+- 第一次：2c1ae4a68d5a6251597cc6082b8d9fc08522a6811c0b76b2335553bd59132367
+- 第二次：09d106f9bccfc5098cffc40e0eee7852f853db89218d0e14dc1ca8f225936b83
+
+backup.sqlite byte SHA256：
+- 第一次：0b54490ec21ee2a767a5192ecc8a46ce8e91b788c543ea1a36eba783619dc6f4
+- 第二次：ab562897b9ab17808f3e044fbef8f833f4c6824e57290f20d9db018cb3fe2529
+
+第二份 DB logical SHA256：
+868ef464a965d9169aa9391158c6786ff67370d6c78aa3b35bb98df6d535538c。
+
+### 資料品質與真實來源結果
+
+第二次稽核 integrity_check=ok，hash/provenance 檢查通過；
+DB 共 62 筆品質紀錄，保留未收盤排除、有限歷史、缺觀測時間、待確認單位、
+延遲 OI 與授權 gate 等證據。這些紀錄包括合成測試情境，不代表真實市場異常統計。
+研究層真實筆數為 0，不能用 6/10 的合成筆數宣稱取得真實行情。
+
+| 來源 | 本次 smoke 結果 | HTTP | 新真實資料 |
+|---|---|---|---|
+| Kraken | skipped：RAW_ARTIFACT_PERMISSION_PENDING | 未送出請求 | 0 |
+| Hyperliquid | skipped：RAW_ARTIFACT_PERMISSION_PENDING | 未送出請求 | 0 |
+| Deribit | skipped：COLLECTION_PERMISSION_PENDING | 未送出請求 | 0 |
+
+來源 gate 是實際執行結果，不是 HTTP 403/451；403/451/429 的通過項目為離線模擬測試。
+舊 Run HTTP200 與原始 SHA256 僅作先前證據，不當成本 PR 的新真實市場數據。
+跨 Run 持久化目前只驗證合成資料庫，不能延伸宣稱長期真實供應已驗收。
+目前 Actions 有一項 Node20 action metadata 棄用警告，runner 已強制以 Node24 執行，
+不影響本次成功；沒有為消除警告新增無關工程修改。
+
 ## 尚未完成及驗收狀態
 
-- 尚待兩次手動 Actions 實際執行、完整 suite 計數、artifact ID/SHA 驗證。
-- 目前工具連線可管理 PR/commit，但沒有 workflow_dispatch 能力；
-  瀏覽器 GitHub 未登入，須使用者完成網頁登入才可手動觸發。不使用 Mac Terminal。
+- 真實 smoke/行情持久化仍受上述收集或公開 raw 發布權限 gate 阻擋，尚未完成真實資料供應驗收。
+- 正式私人長期儲存位置及來源許可尚未確定；Artifact 到期日為 2027-03-02，不作永久保存承諾。
 - 三來源真實 raw 發布權限尚未通過；Deribit 個人用途範圍及 Hyperliquid 欄位單位仍待確認。
 - 目前沒有交付「本 PR 已取得」的新真實行情，舊 Run 證據單列；不以合成資料代替。
 - BTC 主標的已建模；ETH 輔助未加入此最小範圍版本。
