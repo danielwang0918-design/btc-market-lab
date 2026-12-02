@@ -1,0 +1,62 @@
+name: FORESIGHT-14 new day acquisition
+on:
+  push:
+    branches: [research/market-force-05-data]
+    paths: ['.github/workflows/foresight-14-acquire.yml']
+permissions:
+  contents: read
+jobs:
+  acquire:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Acquire official daily research archives once
+        run: |
+          mkdir -p evidence
+          python3 - <<'PY'
+          import datetime as dt, hashlib, json, urllib.request, urllib.error, zipfile, io, concurrent.futures
+          from pathlib import Path
+          root=Path('evidence')
+          now=lambda: dt.datetime.now(dt.timezone.utc).isoformat()
+          day='2026-12-01'
+          base='https://data.binance.vision/data/'
+          plan={
+              'spot':f'spot/daily/klines/BTCUSDT/1h/BTCUSDT-1h-{day}.zip',
+              'perp':f'futures/um/daily/klines/BTCUSDT/1h/BTCUSDT-1h-{day}.zip',
+              'mark':f'futures/um/daily/markPriceKlines/BTCUSDT/1h/BTCUSDT-1h-{day}.zip',
+              'metrics':f'futures/um/daily/metrics/BTCUSDT/BTCUSDT-metrics-{day}.zip'
+          }
+          def get(item):
+              kind,path=item
+              row=dict(kind=kind,path=path,request_utc=now(),status='FAILED',responses=[])
+              def fetch(suffix):
+                  u=base+path+suffix
+                  t=now()
+                  try:
+                      with urllib.request.urlopen(u,timeout=20) as r: b=r.read(); status=r.status
+                  except urllib.error.HTTPError as e: b=e.read(); status=e.code
+                  row['responses'].append(dict(url=u,request_utc=t,received_utc=now(),http=status,sha256=hashlib.sha256(b).hexdigest(),bytes=len(b)))
+                  (root/(kind+('.CHECKSUM' if suffix else '.zip')+('' if status==200 else '.error'))).write_bytes(b)
+                  if status!=200: raise ValueError(f'HTTP {status}')
+                  return b
+              try:
+                  c=fetch('.CHECKSUM'); b=fetch('')
+                  h=hashlib.sha256(b).hexdigest()
+                  assert c.decode().split()[0].lower()==h and c.decode().split()[1].lstrip('*')==path.split('/')[-1]
+                  with zipfile.ZipFile(io.BytesIO(b)) as z: assert z.testzip() is None and len(z.namelist())==1 and z.namelist()[0].endswith('.csv')
+                  row.update(status='VERIFIED',sha256=h)
+              except Exception as e: row['error']=repr(e)
+              row['finished_utc']=now()
+              return row
+          with concurrent.futures.ThreadPoolExecutor(max_workers=2) as pool: rows=list(pool.map(get,plan.items()))
+          (root/'capture.json').write_text(json.dumps(rows,indent=2))
+          for r in rows: print(r['kind'],r['status'],r.get('error'))
+          print('VERIFIED',sum(r['status']=='VERIFIED' for r in rows),'OF',len(rows))
+          PY
+      - name: Preserve official archives and receipt evidence for private noncommercial historical research
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: FORESIGHT-14-acquire-${{ github.run_id }}
+          path: evidence/
+          retention-days: 90
+          if-no-files-found: error
