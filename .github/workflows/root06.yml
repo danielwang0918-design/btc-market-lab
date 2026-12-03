@@ -1,0 +1,24 @@
+name: ROOT-06 evidence audit
+on:
+  push:
+    branches: [research/stop-loss-root-06]
+    paths: ['research/stop_loss_root_06/**', '.github/workflows/root06.yml']
+permissions:
+  contents: read
+  actions: read
+jobs:
+  audit:
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+      - name: Read original archives as data only
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh api --paginate "repos/$GITHUB_REPOSITORY/actions/artifacts?per_page=100" --jq '.artifacts[] | [.id,.name,.expired] | @tsv' > inventory.tsv
+          wc -l inventory.tsv
+          grep -Ei 'root|stop-loss' inventory.tsv || true
+          python -m research.stop_loss_root_06.inspect_pack
