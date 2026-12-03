@@ -12,9 +12,9 @@ on:
   workflow_dispatch:
     inputs:
       phase:
-        description: "Legacy input unused by AI-RESEARCH-CORE-01; this branch runs stage-one acceptance"
+        description: "STOP-LOSS-ROOT-05-DATA: inspect original input, then collect public data only"
         type: choice
-        options: [audit, research, verify]
+        options: [audit, collect]
         default: audit
         required: true
       audit_run_id:
@@ -28,7 +28,7 @@ permissions:
   actions: read      # Download the pre-registered frozen input and Genesis once
 
 concurrency:
-  group: ai-research-core-01-dispatch
+  group: stop-loss-root-05-data-dispatch
   cancel-in-progress: false
 
 jobs:
@@ -154,3 +154,11 @@ jobs:
       contents: read
       actions: read
     uses: ./.github/workflows/ai-research-core-01.yml
+  root05_data:
+    if: github.event_name == 'workflow_dispatch' && github.ref_name == 'research/stop-loss-root-05-data'
+    permissions:
+      contents: read
+      actions: read
+    uses: ./.github/workflows/stop-loss-root-05-data.yml
+    with:
+      phase: ${{ inputs.phase || 'audit' }}
