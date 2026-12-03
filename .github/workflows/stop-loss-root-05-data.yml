@@ -4,7 +4,7 @@ on:
     inputs:
       phase:
         type: choice
-        options: [audit, collect]
+        options: [audit, collect, verify]
         default: audit
   workflow_call:
     inputs:
@@ -59,6 +59,21 @@ jobs:
         if: inputs.phase == 'collect'
         working-directory: study
         run: python -u -m research.stop_loss_root_05_data.collect --archive ../archive --legacy ../legacy --engine ../engine --out output/collection
+      - name: Read-only reconciliation of completed real data and remaining mismatches
+        if: inputs.phase == 'verify'
+        working-directory: study
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: python -u -m research.stop_loss_root_05_data.verify_delivery
+      - name: Preserve final acceptance and immutable original collection
+        if: always() && inputs.phase == 'verify'
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: stop-loss-root-05-data-final-${{ github.run_id }}
+          path: study/output/final/delivery/
+          if-no-files-found: error
+          compression-level: 0
+          retention-days: 90
       - name: Preserve complete data ZIP and actual acceptance
         if: always() && inputs.phase == 'collect'
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02

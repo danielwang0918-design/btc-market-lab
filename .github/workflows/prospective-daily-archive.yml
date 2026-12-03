@@ -14,7 +14,7 @@ on:
       phase:
         description: "STOP-LOSS-ROOT-05-DATA: inspect original input, then collect public data only"
         type: choice
-        options: [audit, collect]
+        options: [audit, collect, verify]
         default: audit
         required: true
       audit_run_id:
