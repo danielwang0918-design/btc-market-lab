@@ -10,6 +10,18 @@ on:
   schedule:
     - cron: "45 0 * * *"  # 00:45 UTC = 08:45 Taiwan; GitHub schedules may be delayed
   workflow_dispatch:
+    inputs:
+      phase:
+        description: "AI-ADAPTIVE-01A branch only: audit before research"
+        type: choice
+        options: [audit, research, verify]
+        default: audit
+        required: true
+      audit_run_id:
+        description: "AI-ADAPTIVE-01A: prior successful source-audit Run ID"
+        type: string
+        default: ""
+        required: false
 
 permissions:
   contents: write  # ONLY push a non-force commit to research/prospective-archive-v1
@@ -21,7 +33,7 @@ concurrency:
 
 jobs:
   append:
-    if: github.repository == 'danielwang0918-design/btc-market-lab'
+    if: github.repository == 'danielwang0918-design/btc-market-lab' && github.ref_name == 'main'
     runs-on: ubuntu-latest
     timeout-minutes: 60
     steps:
@@ -127,3 +139,12 @@ jobs:
             archive-repo/forward_archive/archive_contract.json
           if-no-files-found: warn
           retention-days: 90
+  adaptive_research:
+    if: github.event_name == 'workflow_dispatch' && github.ref_name == 'research/ai-adaptive-01a'
+    permissions:
+      contents: read
+      actions: read
+    uses: ./.github/workflows/ai-adaptive-01a.yml
+    with:
+      phase: ${{ inputs.phase || 'audit' }}
+      audit_run_id: ${{ inputs.audit_run_id || '' }}
