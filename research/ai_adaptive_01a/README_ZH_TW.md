@@ -1,5 +1,10 @@
 # AI-ADAPTIVE-01A｜研究狀態與方法
 
+**本輪已完成真實歷史比較與逐列對帳：固定K100未通過增量價值驗收。**
+完整數字與限制見 [RESULTS_ZH_TW.md](RESULTS_ZH_TW.md)、去重表見
+[DEDUPLICATION_ZH_TW.md](DEDUPLICATION_ZH_TW.md)，執行證據見 RUN_EVIDENCE.json。
+原始FORESIGHT-03仍BLOCKED，缺失舊研究包的全面去重仍REVISE。
+
 日期：2026-12-03。只做歷史機率研究，不改正式策略、不合併PR、不下單。
 先提交 protocol.json，執行資料稽核；成功後另開 research Run 才計算歷史方向結果。
 
