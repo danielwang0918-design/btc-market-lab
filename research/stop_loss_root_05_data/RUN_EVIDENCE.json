@@ -1,0 +1,215 @@
+{
+  "status": "FAIL",
+  "coverage_status": "FAIL",
+  "source_integrity": "PASS",
+  "delivered_arithmetic_and_lineage": "PASS",
+  "unverified_event_research": "BLOCKED",
+  "verification_run_id": "47117460581",
+  "verification_commit": "eadcadb65825c0256ab74b98e718ddce8ff8a979",
+  "collection_run_id": 47116241137,
+  "collection_artifact_id": 15727001633,
+  "collection_commit": "7fc159100484056b08485e0abb03b60ad7919dbe",
+  "collection_artifact_sha256": "c95af4f17ed514eb42cc125d95248f6dd433d7ce3083d6164a9c0f5e38a5f4c0",
+  "original_collection_zip_sha256": "071a1a85fca6071c21457bb9951704b19e9d78f330e81e0baac05a334f6a12ed",
+  "original_members_verified": 1080,
+  "events": 1230,
+  "verified_events": 1227,
+  "event_coverage_pct": 99.7560975609756,
+  "required_unique_bars": 28961,
+  "verified_unique_bars": 28958,
+  "bar_coverage_pct": 99.98964124166983,
+  "mismatched_required_bars": 3,
+  "unknown_events": 3,
+  "all_archived_ohlcv_discrepancies": 45,
+  "verified_official_archives": 518,
+  "monthly_verified": 508,
+  "daily_fallback_verified": 10,
+  "http_statuses": {
+    "200": 1036,
+    "404": 5
+  },
+  "unresolved_http_source_gaps": 0,
+  "tests": {
+    "tests": 12,
+    "failures": 0,
+    "errors": 0,
+    "skipped": 0,
+    "success": true,
+    "synthetic_safety_only": true,
+    "legacy_94_rerun": false
+  },
+  "classification_note": "Original collect status BLOCKED counted five archived monthly 404s; all source gaps were filled by official daily archives. Final full-coverage gate FAIL is due solely to three OHLCV mismatches.",
+  "timestamp": "2026-12-03T13:36:35.448473+00:00",
+  "new_exchange_requests": 0,
+  "new_strategy_runs": 0,
+  "stop_changes": 0,
+  "auto_merge": false,
+  "final_artifact": {
+    "id": 15725933600,
+    "name": "stop-loss-root-05-data-final-47117460581",
+    "size_in_bytes": 49042805,
+    "url": "https://api.github.com/repos/danielwang0918-design/btc-market-lab/actions/artifacts/15725933600",
+    "archive_download_url": "https://api.github.com/repos/danielwang0918-design/btc-market-lab/actions/artifacts/15725933600/zip",
+    "expired": false,
+    "created_at": "2026-12-03T13:36:38Z",
+    "expires_at": "2027-03-03T13:36:26Z",
+    "updated_at": "2026-12-03T13:36:38Z",
+    "digest": "sha256:1516d0be9661749f5d42d60f4e2a13de85f54610774f2ceaf93da725d68c33bb",
+    "workflow_run": {
+      "id": 47117460581,
+      "repository_id": 1419214883,
+      "head_repository_id": 1419214883,
+      "head_branch": "research/stop-loss-root-05-data",
+      "head_sha": "eadcadb65825c0256ab74b98e718ddce8ff8a979"
+    }
+  },
+  "final_bundle": {
+    "bytes": 49031082,
+    "sha256": "d068ba8b218b332be4a6bdc12eaf7bd2f88c5b968494bbfa81a6c6e46ba5ce79",
+    "files_verified": 16
+  },
+  "required_mismatches": [
+    {
+      "asset": "DOGE",
+      "open_utc": "2021-12-27T07:00:00.000Z",
+      "differences": {
+        "volume": {
+          "archive": "13629809.00000000",
+          "original": "13633038.00000000"
+        }
+      },
+      "source_zip_sha256": "ed88cd69397807248e11b5d88452ed234a1bc142ec552659eef9497fef9d8195",
+      "official_url": "https://data.binance.vision/data/spot/monthly/klines/DOGEUSDT/1h/DOGEUSDT-1h-2021-12.zip"
+    },
+    {
+      "asset": "SOL",
+      "open_utc": "2022-04-13T05:00:00.000Z",
+      "differences": {
+        "close": {
+          "archive": "104.63000000",
+          "original": "104.62000000"
+        },
+        "volume": {
+          "archive": "52471.36000000",
+          "original": "52498.74000000"
+        }
+      },
+      "source_zip_sha256": "001350cb05168fadc8d1240ae89a37f878f986a78951232191a890f77bbb7bcc",
+      "official_url": "https://data.binance.vision/data/spot/monthly/klines/SOLUSDT/1h/SOLUSDT-1h-2022-04.zip"
+    },
+    {
+      "asset": "ZEC",
+      "open_utc": "2021-12-27T07:00:00.000Z",
+      "differences": {
+        "volume": {
+          "archive": "2507.34300000",
+          "original": "2537.30100000"
+        }
+      },
+      "source_zip_sha256": "2fea2adeaa3733ea5cb60a2f1266d4eca8986bd63b12cf527b7f9f94ccce9d33",
+      "official_url": "https://data.binance.vision/data/spot/monthly/klines/ZECUSDT/1h/ZECUSDT-1h-2021-12.zip"
+    }
+  ],
+  "asset_coverage": [
+    {
+      "asset": "BNB",
+      "events": 144,
+      "verified_events": 144,
+      "unknown_events": 0,
+      "event_coverage_pct": 100,
+      "required_unique_bars": 3364,
+      "verified_unique_bars": 3364,
+      "bar_coverage_pct": 100
+    },
+    {
+      "asset": "BTC",
+      "events": 196,
+      "verified_events": 196,
+      "unknown_events": 0,
+      "event_coverage_pct": 100,
+      "required_unique_bars": 4636,
+      "verified_unique_bars": 4636,
+      "bar_coverage_pct": 100
+    },
+    {
+      "asset": "DOGE",
+      "events": 150,
+      "verified_events": 149,
+      "unknown_events": 1,
+      "event_coverage_pct": 99.33333333333333,
+      "required_unique_bars": 3525,
+      "verified_unique_bars": 3524,
+      "bar_coverage_pct": 99.97163120567376
+    },
+    {
+      "asset": "ETH",
+      "events": 178,
+      "verified_events": 178,
+      "unknown_events": 0,
+      "event_coverage_pct": 100,
+      "required_unique_bars": 4217,
+      "verified_unique_bars": 4217,
+      "bar_coverage_pct": 100
+    },
+    {
+      "asset": "NEAR",
+      "events": 150,
+      "verified_events": 150,
+      "unknown_events": 0,
+      "event_coverage_pct": 100,
+      "required_unique_bars": 3507,
+      "verified_unique_bars": 3507,
+      "bar_coverage_pct": 100
+    },
+    {
+      "asset": "SOL",
+      "events": 147,
+      "verified_events": 146,
+      "unknown_events": 1,
+      "event_coverage_pct": 99.31972789115646,
+      "required_unique_bars": 3463,
+      "verified_unique_bars": 3462,
+      "bar_coverage_pct": 99.97112330349408
+    },
+    {
+      "asset": "XRP",
+      "events": 136,
+      "verified_events": 136,
+      "unknown_events": 0,
+      "event_coverage_pct": 100,
+      "required_unique_bars": 3200,
+      "verified_unique_bars": 3200,
+      "bar_coverage_pct": 100
+    },
+    {
+      "asset": "ZEC",
+      "events": 129,
+      "verified_events": 128,
+      "unknown_events": 1,
+      "event_coverage_pct": 99.2248062015504,
+      "required_unique_bars": 3049,
+      "verified_unique_bars": 3048,
+      "bar_coverage_pct": 99.96720236142997
+    }
+  ],
+  "protected_refs": [
+    {
+      "branch": "main",
+      "sha": "3e82556cd2add416cd797b466fcfc0e2edaa86a7"
+    },
+    {
+      "branch": "research/ai-research-core-01",
+      "sha": "d9138c1436866942b9859ae99deac77724a6bf29"
+    },
+    {
+      "branch": "research/prospective-archive-v1",
+      "sha": "0f424ae4011d433675ac4a0d8a871f938d15e12b"
+    },
+    {
+      "branch": "research/stop-loss-root-05-data",
+      "sha": "7fc159100484056b08485e0abb03b60ad7919dbe"
+    }
+  ],
+  "input_audit_run": 47097337670,
+  "input_audit_artifact": 15714740447
+}

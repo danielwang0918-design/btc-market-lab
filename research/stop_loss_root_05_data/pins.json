@@ -1,0 +1,26 @@
+{
+  "input_zip_sha256": "09ab482322953a4f07a32828ee1d4e65192b1b2259f56a45ed346efc30278d78",
+  "members": {
+    "stop_loss_root_05/precheck.json": "f5d2928611e470f9187d39759dee9cdf8031609481b1fb9aa792e81af8a59cd1",
+    "stop_loss_root_05/required_windows.csv": "685ffdd1ab2a15f9b7444f992b0642a8d4d007015a1f452037efd03d11a85a94",
+    "stop_loss_root_05/precheck.py": "b0041125f2111ce7ec76825ea2f3c431e039a76b5522a9939b9d0716729cc191",
+    "stop_loss_root_05/download_manifest.csv": "fe9ff9a5b0d51481237ff65f8d10c88d8da49fd0775640ddbdee4b1abebe991e",
+    "stop_loss_root_05/README_zh.md": "bab8a98e40880a0938d7a8b99371e44d4fa5ddee064e4e8fb8bd9f5c3a53d6a8",
+    "stop_loss_root_05/audit.csv": "296e70006e28600458c9a853438dee2291b2ab772bfb29ca9134ee8a1967eb38"
+  },
+  "core_commit": "d9138c1436866942b9859ae99deac77724a6bf29",
+  "core_run": 47086451835,
+  "core_artifact": 15709422318,
+  "engine_commit": "60204f9b8310c646fba714af2cd5df887d14448e",
+  "archive_commit": "0f424ae4011d433675ac4a0d8a871f938d15e12b",
+  "lock_sha256": "42c0d049a8f277934b2908767869e1c6830009c47f346463140c9abac7549dbf",
+  "seed_sha256": "61da24e22287d91e506ef373f2ecb008ff5e168632a99c639fbd96846abb2f2a",
+  "expected_events": 1230,
+  "expected_unique_bars": 28961,
+  "expected_monthly_files": 513,
+  "purpose": "Data supplementation and coverage only; no strategy simulation or optimization.",
+  "timestamp_contract": "Spot 2025-01 onward microseconds; earlier milliseconds; exact inclusive close checked before conversion.",
+  "source_policy": "Only official Binance Spot 1H archive URL; 403/451 halt source; 404 monthly may use checksum-verified required daily archives.",
+  "volume_contract": "Reported taker buy; sell=total-buy; delta=buy-sell. No candle-direction proxy. Native units isolated.",
+  "historical_receipt": "retrospective_backfill; actual retrieval UTC; original publication availability UNKNOWN"
+}
