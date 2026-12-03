@@ -73,7 +73,7 @@ def render(r,audit):
             "相似度三組與既有MA/ATR/波動變化的完整固定分組見 regime_slices.csv。",
             "分組為描述性、多重比較未校正；n<30或非空區塊<10標small_sample，不挑最佳組作新規則。","",
             "## MFE／MAE（非交易績效）","",
-            "|區間|指標%|n|P10|P25|中位|P75|P90|P95|","|---|---|---:|---:|---:|---:|---:|---:|"]
+            "|區間|指標%|n|P10|P25|中位|P75|P90|P95|","|---|---|---:|---:|---:|---:|---:|---:|---:|"]
     for e in r["excursions"]:
         lines.append("|"+str(e["split"])+"|"+e["metric"]+"|"+str(e["n"])+"|"+"|".join(fmt(e["q"+str(q)],4) for q in (10,25,50,75,90,95))+"|")
     lines+=["","MFE/MAE為24H最高/最低相對當時收盤價的long-oriented非負百分比，需24根完整有效1H。",
@@ -102,4 +102,10 @@ def render(r,audit):
             "- real_prefix_checks.json另記錄三個真實資料截點的18特徵前綴不變性檢查。",
             "- 每個市場樣本、機率、scaler與100個鄰居均可逐列核驗；SHA256SUMS.json記錄完整輸出hash。",
             "- main、Genesis、原始凍結資料/模型與既有研究結果不變；Draft PR不自動合併。"]
+    lines+=["","## 附表：KNN固定信心分組","",
+            "|區間|信心下界|信心上界|n|平均信心|正確率|","|---|---:|---:|---:|---:|---:|"]
+    for cell in r["results"]["confidence"]:
+        if cell["model"]=="C":
+            lines.append("|"+cell["split"]+"|"+fmt(cell["confidence_low"],3)+"|"+fmt(cell["confidence_high"],3)+"|"+str(cell["n"])+"|"+fmt(cell["mean_confidence"],4)+"|"+fmt(cell["accuracy"],4)+"|")
+    lines+=["","固定bin內的信心與準確率不保證單調，高信心小樣本不能直接升格為可靠勝率。"]
     return "\n".join(lines)+"\n"

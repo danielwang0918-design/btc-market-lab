@@ -163,10 +163,14 @@ def main():
     p.add_argument("--archive",type=Path,required=True)
     p.add_argument("--legacy",type=Path,required=True)
     p.add_argument("--out",type=Path,required=True)
-    p.add_argument("--phase",choices=("audit","research"),default="audit")
+    p.add_argument("--phase",choices=("audit","research","verify"),default="audit")
     p.add_argument("--audit-run-id",default="")
     a=p.parse_args()
     a.out.mkdir(parents=True,exist_ok=False)
+    if a.phase=="verify":
+        from .verify import verify
+        verify(a.out)
+        return
     sys.path.insert(0,str(a.legacy.resolve()))
     if a.phase=="research":verify_prior(a.audit_run_id,a.out)
     tests=unit_tests(a.out) if a.phase=="research" else None

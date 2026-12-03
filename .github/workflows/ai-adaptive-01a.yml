@@ -4,7 +4,7 @@ on:
     inputs:
       phase:
         type: choice
-        options: [audit, research]
+        options: [audit, research, verify]
         default: audit
         required: true
       audit_run_id:

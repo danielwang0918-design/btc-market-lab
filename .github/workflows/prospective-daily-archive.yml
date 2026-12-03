@@ -14,7 +14,7 @@ on:
       phase:
         description: "AI-ADAPTIVE-01A branch only: audit before research"
         type: choice
-        options: [audit, research]
+        options: [audit, research, verify]
         default: audit
         required: true
       audit_run_id:
