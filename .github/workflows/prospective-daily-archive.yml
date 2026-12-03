@@ -12,7 +12,7 @@ on:
   workflow_dispatch:
     inputs:
       phase:
-        description: "AI-ADAPTIVE-01A branch only: audit before research"
+        description: "Legacy input unused by AI-RESEARCH-CORE-01; this branch runs stage-one acceptance"
         type: choice
         options: [audit, research, verify]
         default: audit
@@ -28,7 +28,7 @@ permissions:
   actions: read      # Download the pre-registered frozen input and Genesis once
 
 concurrency:
-  group: p0-forward-archive-v1
+  group: ai-research-core-01-dispatch
   cancel-in-progress: false
 
 jobs:
@@ -148,3 +148,9 @@ jobs:
     with:
       phase: ${{ inputs.phase || 'audit' }}
       audit_run_id: ${{ inputs.audit_run_id || '' }}
+  core_acceptance:
+    if: github.event_name == 'workflow_dispatch' && github.ref_name == 'research/ai-research-core-01'
+    permissions:
+      contents: read
+      actions: read
+    uses: ./.github/workflows/ai-research-core-01.yml

@@ -1,0 +1,69 @@
+{
+  "version": "AI-RESEARCH-CORE-01-v1",
+  "phase": "infrastructure_and_synthetic_acceptance",
+  "real_strategy_replay": false,
+  "new_forecasts": false,
+  "parameter_search": false,
+  "universe": [
+    "BTC",
+    "ETH",
+    "SOL",
+    "BNB",
+    "XRP",
+    "DOGE",
+    "ZEC",
+    "NEAR"
+  ],
+  "timeframes": [
+    "1H",
+    "2H",
+    "4H",
+    "8H",
+    "12H",
+    "1D",
+    "1W",
+    "1M"
+  ],
+  "aggregation": {
+    "source": "original SHA-verified 1H only",
+    "timezone": "UTC",
+    "week_start": "Monday",
+    "month": "natural calendar",
+    "gap_policy": "exclude incomplete buckets, retain all raw evidence"
+  },
+  "detectors": {
+    "reuse": "market_structure._analyze_interval",
+    "legacy_commit": "ea7cc6b7af81f9a8f4720ea83df9f818a699f6de",
+    "parameters": {
+      "left_bars": 2,
+      "right_bars": 2,
+      "ob_lookback": 10,
+      "two_b_return_bars": 3
+    },
+    "new_detectors": "interfaces UNKNOWN until formal specification"
+  },
+  "costs": {
+    "fee_bps_per_side": 10,
+    "slippage_bps_per_side": 5,
+    "stop_target_same_bar": "Stop-first",
+    "funding": "separate; unavailable stays unknown"
+  },
+  "comparisons": "Synthetic arithmetic/prefix and semantics acceptance only; no strategy selection",
+  "statistics": {
+    "bootstrap": "reuse AI-ADAPTIVE fixed28day nonoverlapping calendar block,1000samples,seed808",
+    "multiplicity": "Holm, all preregistered family including unavailable hypotheses",
+    "independent_n": "unknown until study-specific dependence audit"
+  },
+  "ledger": {
+    "storage_reuse": "P1-08C Registry._writer/_commit/_now/get/checkpoint",
+    "semantic_schema": "market-evidence-ledger-v1",
+    "modes": [
+      "synthetic_test",
+      "historical_replay",
+      "prospective_simulation"
+    ],
+    "forward_recording": "NOT_STARTED"
+  },
+  "evidence_gate": "REAL-MARKET-EVIDENCE; infrastructure and synthetic tests cannot certify trading edge",
+  "stop_after": "Stage-one acceptance; no research tuning, schedule or merge"
+}
