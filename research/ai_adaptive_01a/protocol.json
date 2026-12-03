@@ -1,0 +1,117 @@
+{
+  "id": "AI-ADAPTIVE-01A-v1",
+  "status": "frozen_before_market_outcomes",
+  "symbol": "BTCUSDT",
+  "venue": "Binance Spot",
+  "frames": [
+    "1h",
+    "4h",
+    "1d"
+  ],
+  "purpose": "One fixed historical probability comparison; no strategy, stops, targets or parameter search.",
+  "reference_branch_commit": "60204f9b8310c646fba714af2cd5df887d14448e",
+  "legacy_feature_commit": "973791ea5be0170a6b41edfeb9f6756426314539",
+  "archive_commit": "0f424ae4011d433675ac4a0d8a871f938d15e12b",
+  "archive_path": "forward_archive/frozen_history_v1.zip",
+  "archive_sha256": "61da24e22287d91e506ef373f2ecb008ff5e168632a99c639fbd96846abb2f2a",
+  "lock_sha256": "42c0d049a8f277934b2908767869e1c6830009c47f346463140c9abac7549dbf",
+  "decision_grid": "00:00 UTC daily; last already-closed native 1H/4H/1D only; not hourly forecasts",
+  "horizon_hours": 24,
+  "k": 100,
+  "weights": "uniform across 100 neighbors and all 18 standardized features",
+  "features_per_frame": [
+    "close_minus_MA200_over_ATR14",
+    "MA200_minus_MA200_lag20_over_ATR14",
+    "ATR14_over_close",
+    "ATR14_change_ratio_lag20",
+    "RVOL20",
+    "ER20"
+  ],
+  "reuse": "Unmodified P1-08A FeatureBook/FrameState and P1-03 RegimeSource; no replacement EMA/OB/FVG engine.",
+  "candidate_only_not_in_knn": [
+    "EMA",
+    "body_wick_geometry",
+    "prior20_break_sweep_state",
+    "OB",
+    "FVG",
+    "OI",
+    "Funding"
+  ],
+  "additional_state_columns": [
+    "MA",
+    "ATR_level",
+    "volatility_change",
+    "break20",
+    "rvol_bin",
+    "body_ratio"
+  ],
+  "missing_policy": "Preserve original bytes; quarantine invalid timestamp/OHLCV/unclosed/zero-volume rows. Gaps reset legacy histories. Complete cases only; no imputation, no zeros for missing.",
+  "derivatives": "Excluded: historical publication/availability time is unverified. Do not join ex-post OI/funding.",
+  "splits": {
+    "train": [
+      "2020-10-15T00:00:00Z",
+      "2023-01-01T00:00:00Z"
+    ],
+    "validation": [
+      "2023-01-01T00:00:00Z",
+      "2025-01-01T00:00:00Z"
+    ],
+    "opened_test": [
+      "2025-01-01T00:00:00Z",
+      "2026-11-16T00:00:00Z"
+    ]
+  },
+  "purge": "t in split; label_end=t+24h strictly less than split_end; targets require all 24 clean 1H bars. Reference close at t is causal proxy, not verified historical receipt time.",
+  "labels": {
+    "class_order": [
+      "down",
+      "near_flat",
+      "up"
+    ],
+    "down": "close(t+24h)/close(t)-1 < -0.003",
+    "near_flat": "absolute terminal return <= 0.003, not proof of intraday ranging",
+    "up": "terminal return > 0.003",
+    "band": "Fixed 30bps terminal-return band, not selected on results; not trading PnL."
+  },
+  "library": "Only complete, labeled TRAIN daily anchors. For Train prequential output: label_end < query t. For Validation/Test: fixed purged Train only, no Validation/Test labels enter scaler, model or library.",
+  "scaler": "Per allowed library mean and population std (ddof=0); zero-variance scales=1; serialize actual values/source dates. No full-Train scaler for earlier Train forecasts.",
+  "comparisons": {
+    "A": "Unconditional eligible Train-library class frequencies.",
+    "B": "Same library class frequencies conditioned on existing 4H MA200 regime; if no same-state samples, unavailable (no invented probabilities). This is probability adaptation of an existing descriptive regime, not original trading strategy.",
+    "C": "Uniform KNN K=100 using same library; Euclidean standardized distance; deterministic tie breaks by timestamp.",
+    "D": "Reserved; not implemented."
+  },
+  "coverage": "Report every daily candidate including feature/label/library exclusions; paired A/B/C metrics use common covered anchors. Also report model-specific coverage.",
+  "dependence": "Daily labels have no overlapping future 1H bars. Neighbor/reference-feature windows still serially dependent. Report label-overlap maximum, affected pairs and positive-ACF loss ESS; ESS is diagnostic, not proven independent market trials.",
+  "primary_metric": "Multiclass Brier=sum_c(p_c-1[y=c])^2, range [0,2]; lower is better. Delta=C-A and C-B, negative is improvement.",
+  "uncertainty": {
+    "method": "Paired fixed 28-calendar-day block bootstrap; preserve empty blocks; 1000 replications; seed 808; UTC origin 2020-10-15.",
+    "interval": "percentile 95%; unadjusted exploratory intervals, not iid significance or causal proof."
+  },
+  "calibration": "Fixed ten probability bins per class; counts, mean probability, observed rate, classwise ECE. No fitted recalibration.",
+  "confidence_bins": [
+    0.3333333333333333,
+    0.4,
+    0.5,
+    0.6,
+    0.7,
+    0.8,
+    0.9,
+    1.00000001
+  ],
+  "similarity": "RMS standardized distance across K neighbors. Train prequential 1/3 and 2/3 distance quantiles fix Validation/Test groups. Larger distance means less similar. Report Spearman distance vs error plus block CI; no confidence adjustment rule.",
+  "regime_slices": [
+    "MA_4h",
+    "ATR_level_4h",
+    "volatility_change_4h"
+  ],
+  "mfe_mae": "Long-oriented nonnegative 24H high/low excursion percent vs close(t), with all 24 clean bars; not attainable execution or stop/target results.",
+  "acceptance": "Do not claim repeatable incremental value unless paired C-A and C-B improve on Validation AND already-opened Test and each 95% CI upper bound <0. Still exploratory; no new OOS. No tuning after failure.",
+  "prior_research_audit": "Accessible source/PR/chat scope only. Missing original research ZIPs remain REVISE; no claim of exhaustive deduplication. Available AI-ADAPTIVE chat says KNN not yet executed.",
+  "model_recovery": "Only original bytes may satisfy FORESIGHT-03-v1. Hash anchors do not recover coefficients; absence is BLOCKED independently.",
+  "no_parameter_search": true,
+  "no_stop_target_optimization": true,
+  "no_orders": true,
+  "no_accounts": true,
+  "no_main_merge": true
+}
